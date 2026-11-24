@@ -257,7 +257,7 @@ def docrab( dataset ):
             #isrun3 = 'runera=Run3_2023'
             #config.JobType.pyCfgParams   = [gt,mcrab,efilter,isrun3]
             #config.JobType.pyCfgParams   = [gt,mcrab,efilter,isrun3,mNoSV]
-#>>>>>>>>>>>>>>>>>>>        #2024 #globalTag=140X_dataRun3_v20
+#>>>>>>>>>>>>>>>>>>>        #2024 #globalTag=150X_dataRun3_v2
             #gt = 'globalTag=150X_dataRun3_v2'
             #isrun3 = 'runera=Run3_2024'
             #config.JobType.pyCfgParams   = [gt,mcrab,efilter,isrun3]
