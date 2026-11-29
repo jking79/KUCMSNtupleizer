@@ -1761,12 +1761,42 @@ def recover_submission_history(original_submit_path):
 
 
 def recover_submission_history_or_exit(submit_path):
+    history = recover_submission_history_or_none(submit_path, label='ERROR')
+    if history is None:
+        sys.exit(1)
+    return history
+
+
+def recover_submission_history_or_none(submit_path, label='SKIP'):
+    """Parsed history, or None after reporting why. --check and --transfer
+    use this so one stale or old-format submit.sh (e.g. written by an older
+    version of this script) does not stop the scan of every other sample."""
     try:
         return recover_submission_history(submit_path)
     except (OSError, ValueError) as exc:
-        print('ERROR: invalid submission history for', submit_path)
+        print('{}: invalid submission history for {}'.format(label, submit_path))
         print(' ', exc)
-        sys.exit(1)
+        return None
+
+
+def owned_by_someone_else(path):
+    try:
+        return os.stat(path).st_uid != os.getuid()
+    except OSError:
+        return False
+
+
+def foreign_output_area(output_dir, submit_files):
+    """True when output_dir or any submit.sh under it belongs to another user."""
+    return (owned_by_someone_else(output_dir)
+            or any(owned_by_someone_else(path) for path in submit_files))
+
+
+def print_read_only_banner(forced):
+    reason = '--read-only' if forced else 'output area belongs to another user'
+    print(yellow_text('READ-ONLY MODE ({})'.format(reason)))
+    print('  Nothing under --output or in its per-job EOS directories will be written,')
+    print('  moved or deleted: no resub files, no stranded-output moves, no --clean.')
 
 
 def history_expected_indices(history):
@@ -1973,6 +2003,10 @@ def blue_text(text):
     return terminal_color(text, '\033[34m')
 
 
+def yellow_text(text):
+    return terminal_color(text, '\033[33m')
+
+
 def check_status_text(status):
     if status == 'INCOMPLETE':
         return red_text(status)
@@ -2007,12 +2041,13 @@ def print_transfer_check_summary(path_info, version=None, verbose=False):
         print('  Transfer:      UNKNOWN (no --version and tag has no _vN suffix)')
         return
 
-    merged_name = merged_output_name(path_info)
-    dest_path = EOS_SKIMS_BASE.rstrip('/') + '/' + skim_version + '/' + merged_name
-    if xrdfs_stat(dest_path, verbose=verbose):
+    dest_base = EOS_SKIMS_BASE.rstrip('/') + '/' + skim_version
+    dest_path = existing_merged_output(dest_base, path_info, skim_version, verbose=verbose)
+    if dest_path:
         status = blue_text('TRANSFERRED')
     else:
         status = red_text('NOT TRANSFERRED')
+        dest_path = dest_base + '/' + merged_output_name(path_info, skim_version)
     print('  Transfer:      {} ({})'.format(status, eos_xrootd_url(dest_path)))
 
 
@@ -2153,9 +2188,11 @@ def recover_stranded_outputs(stranded, eos_out_dir, verbose=False, dry_run=False
 
 
 def check_jobs(output_dir, verbose=False, test_job=None, name_filter=None,
-               tag_filter=None, version=None, dry_run=False):
+               tag_filter=None, version=None, dry_run=False, read_only=False):
     """Scan output_dir for submit.sh files, report completeness, and write
-    resubmission files for any subfolders with missing output."""
+    resubmission files for any subfolders with missing output. In read-only
+    mode (forced, or automatic when the area belongs to another user) it only
+    reports: no resub files, no multi_resub.sh, no stranded-output moves."""
 
     submit_files = find_submit_files(output_dir)
     if not submit_files:
@@ -2171,6 +2208,12 @@ def check_jobs(output_dir, verbose=False, test_job=None, name_filter=None,
     if not print_filter_result(name_filter, tag_filter, filtered_submit_files):
         return
 
+    forced_read_only = read_only
+    read_only = read_only or foreign_output_area(output_dir, submit_files)
+    if read_only:
+        print_read_only_banner(forced_read_only)
+    print()
+
     # SxyScale nominal/up/down submissions share one job output prefix (see
     # remove_sxy_scale_tag), so a stranded file with such a prefix cannot be
     # attributed to a variant. Count over all submit files, not just the
@@ -2185,9 +2228,15 @@ def check_jobs(output_dir, verbose=False, test_job=None, name_filter=None,
     first_missing_idx  = None
     first_missing_jobs = None
     search_dirs        = None
+    incomplete_labels  = []
+    invalid_paths      = []
 
     for submit_path, path_info, label in filtered_submit_files:
-        history = recover_submission_history_or_exit(submit_path)
+        history = recover_submission_history_or_none(submit_path)
+        if history is None:
+            invalid_paths.append(submit_path)
+            print()
+            continue
         expected_indices = history_expected_indices(history)
 
         # List output files from EOS or local
@@ -2209,7 +2258,9 @@ def check_jobs(output_dir, verbose=False, test_job=None, name_filter=None,
         # Outputs that never reached EOS (worker xrdcp failed) come back to
         # the submit dir; move them over and count them as done. Duplicated
         # indices are left alone: they need a human look, not another copy.
-        if history.eos_out_dir and classified.missing_indices:
+        # Never in read-only mode: the move writes to the owner's EOS area and
+        # deletes from their submit dir.
+        if history.eos_out_dir and classified.missing_indices and not read_only:
             recoverable = sorted(set(classified.missing_indices)
                                  - set(classified.duplicate_indices))
             if search_dirs is None:
@@ -2235,7 +2286,10 @@ def check_jobs(output_dir, verbose=False, test_job=None, name_filter=None,
         if not missing_indices and not classified.unexpected_indices:
             print_transfer_check_summary(path_info, version=version, verbose=verbose)
 
-        if missing_indices:
+        if missing_indices and read_only:
+            incomplete_labels.append(label)
+            print('  read-only: no resub file written')
+        elif missing_indices:
             missing_set = set(missing_indices)
             missing_entries = [
                 (job.index, job.arg_line)
@@ -2250,6 +2304,19 @@ def check_jobs(output_dir, verbose=False, test_job=None, name_filter=None,
                 first_missing_idx  = missing_indices[0]
                 first_missing_jobs = [(job.index, job.arg_line) for job in history.jobs]
         print()
+
+    if invalid_paths:
+        print('Skipped {} submit file(s) with an unreadable submission history '
+              '(see SKIP lines above).'.format(len(invalid_paths)))
+    if read_only:
+        if incomplete_labels:
+            print('{} sample(s) incomplete (read-only, nothing written):'.format(
+                len(incomplete_labels)))
+            for label in incomplete_labels:
+                print(' ', label)
+        else:
+            print('All jobs complete.')
+        return
 
     if not resub_files:
         print('All jobs complete.')
@@ -2419,9 +2486,35 @@ def ensure_transfer_destination(dest_base, verbose=False):
     print()
 
 
-def merged_output_name(path_info):
-    return final_merged_filename(path_info['sample_tag'], path_info['ntuple_tag'],
-                                 path_info['tag'])
+def merged_output_name(path_info, skim_version=None):
+    """Merged skim filename. A job tag's _vN suffix is dropped when N is the
+    version of the skims_vN folder the file goes into, since the folder
+    already carries it: rjrskim_v55 -> skims_v55/<sample>__<ntuple>__rjrskim.root.
+    A tag whose version differs from the destination keeps its suffix."""
+    tag = path_info['tag']
+    version = tag_version(tag)
+    if version is not None and skim_version and skim_version_number(skim_version) == version:
+        tag = tag[:-len('_v' + version)]
+    return final_merged_filename(path_info['sample_tag'], path_info['ntuple_tag'], tag)
+
+
+def merged_output_names(path_info, skim_version):
+    """Name to write first, then the older name that kept the _vN suffix, so
+    files transferred before the suffix was dropped still count as present."""
+    names = [merged_output_name(path_info, skim_version)]
+    legacy = merged_output_name(path_info)
+    if legacy not in names:
+        names.append(legacy)
+    return names
+
+
+def existing_merged_output(dest_base, path_info, skim_version, verbose=False):
+    """Destination path of the first merged name already on EOS, or None."""
+    for name in merged_output_names(path_info, skim_version):
+        path = dest_base.rstrip('/') + '/' + name
+        if xrdfs_stat(path, verbose=verbose):
+            return path
+    return None
 
 
 TransferOutputClassification = namedtuple('TransferOutputClassification', [
@@ -2580,6 +2673,20 @@ def transfer_jobs(args, name_filter=None):
     if not print_filter_result(name_filter, args.tag, filtered_submit_files):
         return
 
+    # Reading someone else's per-job output and writing the merged file to the
+    # skims destination is fine; touching their files is not. --clean deletes
+    # their per-job EOS files and --force overwrites a merged file that may be
+    # theirs, so both are refused before anything runs.
+    read_only = args.read_only or foreign_output_area(args.output, submit_files)
+    if read_only:
+        print_read_only_banner(args.read_only)
+        refused = [flag for flag, on in (('--clean', args.clean), ('--force', args.force)) if on]
+        if refused:
+            print('ERROR: {} not allowed in read-only mode -- nothing done'.format(
+                ' and '.join(refused)))
+            sys.exit(1)
+    print()
+
     require_transfer_tools()
 
     if not args.dry_run:
@@ -2588,8 +2695,13 @@ def transfer_jobs(args, name_filter=None):
     n_ok = 0
     n_skip = 0
     n_fail = 0
+    n_invalid = 0
     for submit_path, path_info, label in filtered_submit_files:
-        history = recover_submission_history_or_exit(submit_path)
+        history = recover_submission_history_or_none(submit_path)
+        if history is None:
+            n_invalid += 1
+            print()
+            continue
         eos_out_dir = history.eos_out_dir
         if not eos_out_dir:
             print('SKIP (no --eos-out found):', submit_path)
@@ -2598,7 +2710,7 @@ def transfer_jobs(args, name_filter=None):
         expected_indices = history_expected_indices(history)
 
         sample_tag  = path_info['sample_tag']
-        merged_name = merged_output_name(path_info)
+        merged_name = merged_output_name(path_info, args.version)
         dest_path   = dest_base.rstrip('/') + '/' + merged_name
         dest_url    = eos_xrootd_url(dest_path)
 
@@ -2622,11 +2734,16 @@ def transfer_jobs(args, name_filter=None):
             print()
             continue
 
-        if not args.force and xrdfs_stat(dest_path, verbose=args.verbose):
-            print('  Already on EOS, skipping (use --force to overwrite)')
+        existing = existing_merged_output(dest_base, path_info, args.version,
+                                          verbose=args.verbose)
+        if existing and not args.force:
+            print('  Already on EOS, skipping (use --force to overwrite):',
+                  os.path.basename(existing))
             n_skip += 1
             print()
             continue
+        if existing and existing != dest_path:
+            print('  NOTE: older-named copy stays in place:', os.path.basename(existing))
 
         print('  Files  :', len(root_files))
 
@@ -2669,7 +2786,8 @@ def transfer_jobs(args, name_filter=None):
         print()
 
     print('=' * 60)
-    print('Transfer complete: {} merged, {} skipped, {} failed'.format(n_ok, n_skip, n_fail))
+    print('Transfer complete: {} merged, {} skipped, {} failed, {} unreadable submit file(s)'.format(
+        n_ok, n_skip, n_fail, n_invalid))
     print('=' * 60)
 
 
@@ -2704,6 +2822,10 @@ def main():
         help='With --transfer: overwrite the merged skim on EOS if it already exists')
     parser.add_argument('--clean', action='store_true',
         help='With --transfer: remove per-job EOS files after successful xrdcp')
+    parser.add_argument('--read-only', dest='read_only', action='store_true',
+        help='With --check/--transfer: never write, move or delete anything under '
+             '--output or its per-job EOS dirs (no resub files, no --clean, no --force). '
+             'Automatic when --output or a submit.sh under it belongs to another user')
     parser.add_argument('--chunk-size', dest='chunk_size', type=int, default=0,
         metavar='N', help='With --transfer: merge in chunks of N files (default: 0 = disabled)')
     parser.add_argument('--eos-path', '-e', default=None,
@@ -2776,7 +2898,8 @@ def main():
     if args.check is not None:
         check_jobs(args.output, verbose=args.verbose, test_job=args.test_job,
                    name_filter=args.check, tag_filter=args.tag,
-                   version=args.version, dry_run=args.dry_run)
+                   version=args.version, dry_run=args.dry_run,
+                   read_only=args.read_only)
         return
 
     if args.transfer is not None:
