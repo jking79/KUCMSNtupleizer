@@ -97,8 +97,8 @@ int main ( int argc, char *argv[] ){
   //std::string inputfilename( "ecal_config/kucmsTimeCaliR18MCGjetsTFile.txt");
   //std::string inputfilename( "ecal_config/kucmsTimeCaliR18MCQCDTFile.txt");
 
-  //std::string inputfilename( "ecal_config/kucmsTimeCaliR26PrmptTFile.txt");
-  std::string inputfilename( "ecal_config/kucmsTimeCaliR25PrmptTFile.txt");
+  std::string inputfilename( "ecal_config/kucmsTimeCaliR26PrmptTFile.txt");
+  //std::string inputfilename( "ecal_config/kucmsTimeCaliR25PrmptTFile.txt");
   //std::string inputfilename( "ecal_config/kucmsTimeCaliR24ReRecoTFile.txt");
   //std::string inputfilename( "ecal_config/kucmsTimeCaliR23ReRecoTFile.txt");
   //std::string inputfilename( "ecal_config/kucmsTimeCaliR22ReRecoTFile.txt");
@@ -120,8 +120,8 @@ int main ( int argc, char *argv[] ){
   //std::string indir("KUCMSNtuple/gammares_R22_22sept23/");
   //std::string indir("KUCMSNtuple/gammares_R23_22sept23/");
   //std::string indir("KUCMSNtuple/gammares_R24_m6n15/");
-  std::string indir("KUCMSNtuple/gammares_prmt25/");
-  //std::string indir("KUCMSNtuple/gammares_prmt26/");
+  //std::string indir("KUCMSNtuple/gammares_prmt25/");
+  std::string indir("KUCMSNtuple/gammares_prmt26/");
 
   //std::string indir("KUCMSNtuple/");
 
@@ -249,7 +249,7 @@ int main ( int argc, char *argv[] ){
   //theCali.setUseGainID( 3 ); // GS1 only
   //theCali.setUseGainID( 4 ); // both GS1 and GS6 flags set
 
-  theCali.setIsCC(true);
+  //theCali.setIsCC(true);
   //theCali.setDoUnCC(true);
   ////theCali.setIsCC(false);//default
 
@@ -330,7 +330,7 @@ int main ( int argc, char *argv[] ){
 
   // Batch mode: produces gain-1-only and all-gains plots, with calibrated
   // and uncalibrated sets when maps exist for the input tag (otherwise uncalibrated only).
-  if(
+  //if(
 
     //not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_16UL_miniv2_xa_pm24b1200_v0826", true ) // batchMode
     //not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_17UL_miniv2_xa_pm24b1200_v0826", true ) // batchMode
@@ -343,9 +343,9 @@ int main ( int argc, char *argv[] ){
     //not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_25_prompt_xa_pm24b1200_v0826", true ) // batchMode
 	//not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_26_prompt_xa_pm24b1200_v0826", true ) // batchMode
     //not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_18_qcdmc_xa_pm24b1200_v0826", true ) // batchMode
-    not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_25_prompt_xa_pm24b1200_v1125", true ) // batchMode
+    //not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_25_prompt_xa_pm24b1200_v1125", true ) // batchMode
 
-  ) return EXIT_FAILURE;
+  //) return EXIT_FAILURE;
 
   /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -595,7 +595,7 @@ int main ( int argc, char *argv[] ){
 
   ///////////////   mean time by run   ////////////////////
 
-  //theCali.setIsCC(true);
+  theCali.setIsCC(true);
   //theCali.setDoUnCC(true);
 
   // 2018 315257,325172
@@ -608,6 +608,8 @@ int main ( int argc, char *argv[] ){
   //if( not theCali.plotMeanRunTimeEGR(inputfilename,315257,325172) ) return EXIT_FAILURE;
   //if( not theCali.plotMeanRunTimeEGR(inputfilename,355374,362760) ) return EXIT_FAILURE;
   //if( not theCali.plotMeanRunTimeEGR(inputfilename,387742,398903) ) return EXIT_FAILURE;
+  if( not theCali.plotMeanRunTimeEGR(inputfilename,401630,403867) ) return EXIT_FAILURE;
+
   ////theCali.makeTTDiffMaps();// make trigger tower diffrence maps
 
   /////////////////////// TT drift maps //////////////////////////////
