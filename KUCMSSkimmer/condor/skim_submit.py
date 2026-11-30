@@ -138,7 +138,7 @@ BG_DB_RUN3 = {
 RUN3_YEARS = {'R22', 'R23', 'R24', 'R25', 'R26'}
 
 # Signal xsec [pb] by (process_prefix, gluino_mass_string)
-# process_prefix: 'gogo' matches gogoG, gogoZ, gogoGZ, T5Zg and splitSUSY (all gluino
+# process_prefix: 'gogo' matches gogoG, gogoZ, gogoGZ, T5Zg, T5HH and splitSUSY (all gluino
 # pairs with decoupled squarks); 'sqsq' matches sqsqG
 # Run 3 (13.6 TeV). Signal samples without an explicit year in their name are Run 3.
 # Gluino values: LHC SUSY xsec WG, NNLOapprox+NNLL, PDF4LHC21 (relative unc. in comments),
@@ -194,7 +194,7 @@ TIMECALI = {
 }
 
 DATA_KEYWORDS  = {'MET', 'JetMET', 'JetMET0', 'JetMET1', 'JetHT', 'EGamma', 'EGamma0', 'EGamma1', 'EGamma2', 'DisJet'}
-SIGNAL_KEYWORDS = {'SMS', 'gogoG', 'gogoZ', 'gogoGZ', 'sqsqG', 'GlGl', 'T5Zg', 'splitSUSY'}
+SIGNAL_KEYWORDS = {'SMS', 'gogoG', 'gogoZ', 'gogoGZ', 'sqsqG', 'GlGl', 'T5Zg', 'T5HH', 'splitSUSY'}
 BRANCH_MASKS = {
     'rjrskim': 'config/branch_masks/rjrskim.txt',
     'llpCombineSkim': 'config/branch_masks/llpcombine_analysis_exact.txt',
@@ -445,6 +445,8 @@ def signal_process_key(name):
         return 'sqsqG'
     if 'T5Zg' in name:
         return 'gogoGZ'
+    if 'T5HH' in name or 'gogoHH' in name:
+        return 'gogoHH'
     if 'GlGl-GZ' in name or 'GlGlGZ' in name or 'gogoGZ' in name:
         return 'gogoGZ'
     if 'GlGl-Z' in name or 'GlGlZ' in name or 'gogoZ' in name:
@@ -464,7 +466,7 @@ def signal_process_key(name):
     # normalize_signal_process_tag); anything else is unrecognized.
     if 'GlGl' in name or 'gogo' in name:
         return 'gogoGZ'
-    raise ValueError('could not classify signal process (GlGl/SqSq/gogo*/sqsq*/T5Zg) '
+    raise ValueError('could not classify signal process (GlGl/SqSq/gogo*/sqsq*/T5Zg/T5HH) '
                      'from: ' + name)
 
 
@@ -540,7 +542,7 @@ def signal_event_count_key(name, tier=None, year=''):
 
     if not (mgl and mn2 and mn1 and ctau):
         match = re.search(
-            r'((?:gogoGZ|gogoG|gogoZ|sqsqG)_'
+            r'((?:gogoGZ|gogoHH|gogoG|gogoZ|sqsqG)_'
             r'(?:AODSIM|FASTSIM|FASTSIMAOD|FASTMINI|FASTAOD|FULLMINI|MINIAOD|MINI|AOD)_.*)',
             name,
         )
