@@ -122,8 +122,8 @@ def docrab( dataset ):
             print( 'Input dataset for Crab Job : ' )
             #print( inDO )
             # inDO[0] is of the form /A/B/C. Since A+B is unique for each inDS, use this in the CRAB request name.
-            fileSetName = ((inDO[1].split('/')[1]).split('PUlib1__')[1]).split('_MINI.')[0]
-            #fileSetName = ((inDO[1].split('/')[1]).split('Mini__')[1]).split('_MINI.')[0]
+            #fileSetName = ((inDO[1].split('/')[1]).split('PUlib1__')[1]).split('_MINI.')[0]
+            fileSetName = ((inDO[1].split('/')[1]).split('Mini__')[1]).split('_MINI.')[0]
             #fileSetName = ((inDO[1].split('/')[1]).split('Mini_2018__')[1]).split('_MINI.')[0]
             #fileSetName = ((inDO[1].split('/')[1]).split('Mini_2022__')[1]).split('_MINI.')[0]
             primaryDataset = (fileSetName.split('_mGl')[0])
@@ -143,7 +143,7 @@ def docrab( dataset ):
             print( dataset )
 
             print( 'with : ',inDO[1] )
-            print( 'current KUCMSNtuple version : 38' )            
+            print( 'current KUCMSNtuple version : 39' )            
 
             #trial          = "kucmsntuple_gogoG_Sig_IPM100_v26" #
             #trial          = "kucmsntuple_gogoZ_Sig_IPM100_v27" # 
@@ -153,8 +153,8 @@ def docrab( dataset ):
             #trial          = "kucmsntuple_MET_R17_SVIPM100_p9_v31"# 
             #trial          = "kucmsntuple_SMS_test_SVHPM100_Mini_v33" #
             #trial          = "kucmsntuple_SMS_GZ_SVHPM100_FullMini_v36" #
-            trial          = "kucmsntuple_SMS_GZ_SVHPM100_Fast1_v38"
-            #trial          = "kucmsntuple_SMS_GZ_SVHPM100_FullMini_v38" #
+            #trial          = "kucmsntuple_SMS_GZ_SVHPM100_Fast1_v38"
+            trial          = "kucmsntuple_SMS_GZ_SVHPM100_FullMini_v39" #
             #trial          = "kucmsntuple_SMS_T5Zg_SVHPM100_FullMini_v38"
 
             ######trial          = "kucmsntuple_SMS_GZ_SVHPM100_Full_noGPK" #
@@ -229,9 +229,9 @@ def docrab( dataset ):
             gt = 'globalTag=124X_mcRun3_2022_realistic_v12'
             runinfo = 'runera=Run3_2022'
             ##gt = 'globalTag=124X_mcRun3_2022_realistic_postEE_v1'
-            #config.JobType.pyCfgParams   = [gt,mcrab,geninfo,efilter,runinfo]
-            isFast = 'doFastSim=True'
-            config.JobType.pyCfgParams   = [gt,mcrab,geninfo,efilter,runinfo,isFast]
+            config.JobType.pyCfgParams   = [gt,mcrab,geninfo,efilter,runinfo]
+            #isFast = 'doFastSim=True'
+            #config.JobType.pyCfgParams   = [gt,mcrab,geninfo,efilter,runinfo,isFast]
 #-----------------------------------------------------------------------------------------------------------------------------
 
             # Submit.
@@ -275,7 +275,7 @@ def run_multi():
     runDataset = [
 
         ## Fast Sim
-        ['',inlist2+'gogoGZ_2022_Fast_PUlib1__SMS-GlGl_mGl-2300_mN2-1300_mN1-1000_GZ_N2ctau-0p1_MINI.txt'],
+        #['',inlist2+'gogoGZ_2022_Fast_PUlib1__SMS-GlGl_mGl-2300_mN2-1300_mN1-1000_GZ_N2ctau-0p1_MINI.txt'],
         #['',inlist2+'gogoGZ_2022_Fast_PUlib1__SMS-GlGl_mGl-2300_mN2-1300_mN1-1000_GZ_N2ctau-0p5_MINI.txt'],
         #['',inlist2+'gogoGZ_2022_Fast_PUlib1__SMS-GlGl_mGl-2300_mN2-1600_mN1-1000_GZ_N2ctau-0p1_MINI.txt'],
         #['',inlist2+'gogoGZ_2022_Fast_PUlib1__SMS-GlGl_mGl-2300_mN2-1600_mN1-1000_GZ_N2ctau-0p5_MINI.txt'],
@@ -307,7 +307,7 @@ def run_multi():
         #['',inlist2+'gogoGZ_FullSim_Mini__SMS-GlGl_mGl-2300_mN2-1300_mN1-1000_GZ_N2ctau-0p001_MINI.txt'],
         #['',inlist2+'gogoGZ_FullSim_Mini__SMS-GlGl_mGl-2300_mN2-1300_mN1-1000_GZ_N2ctau-0p01_MINI.txt'],
         #['',inlist2+'gogoGZ_FullSim_Mini__SMS-GlGl_mGl-2300_mN2-1300_mN1-1000_GZ_N2ctau-0p1_MINI.txt'],
-        #['',inlist2+'gogoGZ_FullSim_Mini__SMS-GlGl_mGl-2300_mN2-1300_mN1-1000_GZ_N2ctau-0p5_MINI.txt'],
+        ['',inlist2+'gogoGZ_FullSim_Mini__SMS-GlGl_mGl-2300_mN2-1300_mN1-1000_GZ_N2ctau-0p5_MINI.txt'],
         #['',inlist2+'gogoGZ_FullSim_Mini__SMS-GlGl_mGl-2300_mN2-1300_mN1-1000_GZ_N2ctau-3p0_MINI.txt'],
         #['',inlist2+'gogoGZ_FullSim_Mini__SMS-GlGl_mGl-2300_mN2-1600_mN1-1000_GZ_N2ctau-0p1_MINI.txt'],
         #['',inlist2+'gogoGZ_FullSim_Mini__SMS-GlGl_mGl-2300_mN2-1600_mN1-1000_GZ_N2ctau-0p5_MINI.txt'],
