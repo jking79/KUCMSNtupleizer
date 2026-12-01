@@ -247,6 +247,7 @@ void KUCMSDisplacedVertexMini::InitObject( TTree* fOutTree ){
     Branches.makeBranch("GenVertex_isElectron","GenVertex_isElectron", VBOOL);
     Branches.makeBranch("GenVertex_isMuon","GenVertex_isMuon", VBOOL);
     Branches.makeBranch("GenVertex_isHadronic","GenVertex_isHadronic", VBOOL);
+    Branches.makeBranch("GenVertex_isHiggs","GenVertex_isHiggs", VBOOL, "gen vertex is a Higgs (pdgId 25) decay; otherwise a Z");
     Branches.makeBranch("GenVertex_passSelection","GenVertex_passSelection", VBOOL);
     Branches.makeBranch("GenVertex_passSelectionAndCuts","GenVertex_passSelectionAndCuts", VBOOL);
   }//<<>>if(cfFlag( ))
@@ -551,6 +552,7 @@ void KUCMSDisplacedVertexMini::ProcessEvent( ItemManager<float>& geVar ){
       Branches.fillBranch("GenVertex_isElectron", bool(genZ.mode() == ZDecayMode::Electron));
       Branches.fillBranch("GenVertex_isMuon", bool(genZ.mode() == ZDecayMode::Muon));
       Branches.fillBranch("GenVertex_isHadronic", bool(genZ.isHadronic()));
+      Branches.fillBranch("GenVertex_isHiggs", bool(genZ.isHiggs()));
       Branches.fillBranch("GenVertex_passSelection", bool(genZ.hasTracks()));
       Branches.fillBranch("GenVertex_passSelectionAndCuts", bool(passSelectionAndCuts));
 
@@ -706,7 +708,7 @@ void KUCMSDisplacedVertexMini::printEventSummaryTable() const {
   cout << banner("  DISPLACED VERTEX EVENT SUMMARY") << "\n";
   cout << banner("") << "\n";
   cout << banner("  Input tracks : " + std::to_string(nInputTracks)) << "\n";
-  cout << banner("  Z bosons found: " + std::to_string(nElec+nMuon+nHad)
+  cout << banner("  Signal Z/H found: " + std::to_string(nElec+nMuon+nHad)
   + "  (" + types + ")") << "\n";
   cout << banner("  Reco SVs: " + std::to_string(nLepSVs+nHadSVs) + " total"
   + "   [ " + std::to_string(nLepSVs) + " leptonic"

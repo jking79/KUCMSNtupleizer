@@ -68,6 +68,8 @@ class DisplacedGenZ {
   double Lxyz() const { return lxyz_; }
 
   ZDecayMode mode() const { return decayMode_; }
+  int pdgId() const { return zBoson_->pdgId(); }
+  bool isHiggs() const { return zBoson_->pdgId() == 25; }
   const std::vector<const reco::Candidate*>& getAllDaughters() const { return daughters_; }
   std::vector<const reco::Candidate*> getTrackableDaughters() const;
   std::vector<const reco::Candidate*> getNeutralDaughters() const;
@@ -103,8 +105,9 @@ class DisplacedGenZ {
   bool isTau() const { return decayMode_ == ZDecayMode::Tau; }
   bool isInvisible() const { return decayMode_ == ZDecayMode::Invisible; }
 
-  // Factory: searches both the pruned collection (leptonic daughters) and the packed
-  // collection (hadronic daughters) so every signal Z gets the right daughter list.
+  // Factory: builds one object per signal boson (Z or Higgs from N2). Searches both the
+  // pruned collection (leptonic daughters) and the packed collection (hadronic daughters)
+  // so every signal boson gets the right daughter list.
   static std::vector<DisplacedGenZ> build(
       const edm::Handle<std::vector<reco::GenParticle>>& prunedHandle,
       const edm::Handle<std::vector<pat::PackedGenParticle>>& packedHandle);
