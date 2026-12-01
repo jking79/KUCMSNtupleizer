@@ -130,22 +130,28 @@ std::vector<DisplacedGenZ> DisplacedGenZ::build(
 
   std::vector<const reco::GenParticle*> signalZs;
 
-  // 1. Find signal Zs (last copy, descended from N2) in pruned collection
+  // 1. Find signal bosons (Z or Higgs, last copy, descended from N2) in pruned collection.
+  //    A boson is rejected if a *different* signal boson sits between it and the N2,
+  //    e.g. the Z from H->ZZ* in T5HH: the Higgs is the signal vertex, not its daughters.
   for(const auto& gp : *prunedHandle) {
-    if(gp.pdgId() == 23 && gp.isLastCopy()) {
-      const reco::Candidate* mom = gp.mother(0);
-      bool isSignal = false;
-      while(mom) {
-        if(std::abs(mom->pdgId()) == 1000023) { isSignal = true; break; }
-        mom = (mom->numberOfMothers() > 0) ? mom->mother(0) : nullptr;
-      }
-      if(isSignal) signalZs.push_back(&gp);
+    const int id = gp.pdgId();
+    if((id != 23 && id != 25) || !gp.isLastCopy()) continue;
+    const reco::Candidate* mom = (gp.numberOfMothers() > 0) ? gp.mother(0) : nullptr;
+    bool isSignal = false;
+    while(mom) {
+      const int momId = std::abs(mom->pdgId());
+      if(momId == 1000023) { isSignal = true; break; }
+      if((momId == 23 || momId == 25) && momId != id) break;
+      mom = (mom->numberOfMothers() > 0) ? mom->mother(0) : nullptr;
     }
+    if(isSignal) signalZs.push_back(&gp);
   }
 
   if(signalZs.empty()) return genZs;
 
-  // 2. Determine decay mode for each Z (needed before collecting daughters)
+  // 2. Determine decay mode for each boson (needed before collecting daughters).
+  //    H->gg and H->WW*/ZZ* are treated as Hadronic: their final states are collected
+  //    from the packed collection, which holds every stable particle (leptons included).
   auto classifyMode = [](const reco::GenParticle* z) -> ZDecayMode {
     if(z->numberOfDaughters() == 0) return ZDecayMode::Unknown;
     int firstDId = std::abs(z->daughter(0)->pdgId());
@@ -153,6 +159,8 @@ std::vector<DisplacedGenZ> DisplacedGenZ::build(
     if(firstDId == 13)                                    return ZDecayMode::Muon;
     if(firstDId == 15)                                    return ZDecayMode::Tau;
     if(firstDId >= 1 && firstDId <= 5)                    return ZDecayMode::Hadronic;
+    if(firstDId == 21)                                    return ZDecayMode::Hadronic;
+    if(firstDId == 23 || firstDId == 24)                  return ZDecayMode::Hadronic;
     if(firstDId == 12 || firstDId == 14 || firstDId == 16) return ZDecayMode::Invisible;
     return ZDecayMode::Unknown;
   };
@@ -168,12 +176,13 @@ std::vector<DisplacedGenZ> DisplacedGenZ::build(
   for(const auto* z : signalZs)
     daughterMap[z] = {};
 
-  // Helper: walk a particle's mother chain; if a signal Z is found, return its pointer.
+  // Helper: walk a particle's mother chain; if a signal boson is found, return its pointer.
+  // Does not stop at the first Z/H, so H->ZZ*->X daughters reach their signal Higgs.
   auto getSignalZAncestor = [&](const reco::Candidate* mom) -> const reco::GenParticle* {
     while(mom) {
-      if(mom->pdgId() == 23) {
+      if(mom->pdgId() == 23 || mom->pdgId() == 25) {
         const reco::GenParticle* zCand = dynamic_cast<const reco::GenParticle*>(mom);
-        return (zCand && daughterMap.count(zCand)) ? zCand : nullptr;
+        if(zCand && daughterMap.count(zCand)) return zCand;
       }
       mom = (mom->numberOfMothers() > 0) ? mom->mother(0) : nullptr;
     }
