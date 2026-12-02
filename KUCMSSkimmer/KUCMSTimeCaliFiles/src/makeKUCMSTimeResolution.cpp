@@ -249,7 +249,7 @@ int main ( int argc, char *argv[] ){
   //theCali.setUseGainID( 3 ); // GS1 only
   //theCali.setUseGainID( 4 ); // both GS1 and GS6 flags set
 
-  //theCali.setIsCC(true);
+  theCali.setIsCC(true);
   //theCali.setDoUnCC(true);
   ////theCali.setIsCC(false);//default
 
@@ -330,7 +330,7 @@ int main ( int argc, char *argv[] ){
 
   // Batch mode: produces gain-1-only and all-gains plots, with calibrated
   // and uncalibrated sets when maps exist for the input tag (otherwise uncalibrated only).
-  //if(
+  if(
 
     //not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_16UL_miniv2_xa_pm24b1200_v0826", true ) // batchMode
     //not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_17UL_miniv2_xa_pm24b1200_v0826", true ) // batchMode
@@ -344,8 +344,9 @@ int main ( int argc, char *argv[] ){
 	//not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_26_prompt_xa_pm24b1200_v0826", true ) // batchMode
     //not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_18_qcdmc_xa_pm24b1200_v0826", true ) // batchMode
     //not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_25_prompt_xa_pm24b1200_v1125", true ) // batchMode
+	not theCali.plot2dResolutionEGR( inputfilename, true, true, false, "_eg_26_prompt_xa_pm24b1200_v1130", true ) // batchMode
 
-  //) return EXIT_FAILURE;
+  ) return EXIT_FAILURE;
 
   /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -357,6 +358,8 @@ int main ( int argc, char *argv[] ){
 
   ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
   // extended range resfit
+
+/*
 
   ////theCali.SetXBinStr( "VARIABLE 5 10 15 20 25 30 40 50 75 100 125 150 175 200 225 250 300 400 600 1200 1800" ); // : xa
   ////theCali.SetXBinStr( "VARIABLE 5 10 15 20 25 30 40 50 75 100 125 150 175 200 225 250 300 400 600 800 1000 1200 1800" ); // : ecal
@@ -592,7 +595,9 @@ int main ( int argc, char *argv[] ){
   //sheCali.doResTimeFitExt( "PVTimeResNorm", "/uscms/home/jaking/nobackup/el9/CMSSW_13_3_3/src/KUCMSNtupleizer/KUCMSNtupleizer/macros/KUCMS_Data_llpana_v49_PVtime_Res_NueSCOnly_cv5_EG18D_RjrSkim_Hists_v3d.root");
   //theCali.doResTimeFitExt("ResMap_387742_398903_DRO_Data_Hist_eg_25Ep_xa_pm24b1200_v0501_EB","../macros/res2droot_eg_25p_cc_hg_xa_pm24b1200_v0501/res2dPlots_hg_eg_25Ep_xa_pm24b1200_v0501.root");
   ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+*/
 
+/*
   ///////////////   mean time by run   ////////////////////
 
   theCali.setIsCC(true);
@@ -611,6 +616,8 @@ int main ( int argc, char *argv[] ){
   if( not theCali.plotMeanRunTimeEGR(inputfilename,401630,403867) ) return EXIT_FAILURE;
 
   ////theCali.makeTTDiffMaps();// make trigger tower diffrence maps
+
+*/
 
   /////////////////////// TT drift maps //////////////////////////////
 

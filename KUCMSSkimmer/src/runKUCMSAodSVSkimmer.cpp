@@ -34,7 +34,7 @@ int main ( int argc, char *argv[] ){
   bool useEvtGenWgt = true;
   bool noSVorPho = false; // ( must have a sig pho or a sv ) + base selection - loads photons in rjr
   bool gJetEvents = false;
-  bool useFastSimRawAmplitudeTimeModel = true;
+  bool useFastSimRawAmplitudeTimeModel = false;
   bool genSigPerfect = false;
   bool hasGenInfo = false;
   string outfilename = "rjrskim_v39"; // included BHC processing and branchs, added triggerpath varibles

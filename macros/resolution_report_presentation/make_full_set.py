@@ -2,10 +2,15 @@
 """Build the full plot-family gallery from report-selected resolution fits."""
 import collections
 import argparse
+import csv
 import html
+import math
 import re
+import sys
+from pathlib import Path
 
 import make_prototypes as style  # Also refreshes the three pinned review prototypes.
+sys.path.insert(0, str(style.MACROS))
 
 
 FAMILIES = [
@@ -53,8 +58,8 @@ def era_description(tag):
 def cc_time_label(dataset_tag):
     """Keep the CC-time input distinct from the calibration-state selection."""
     if "uncorr" in dataset_tag.lower():
-        return "Uncorrected CC time"
-    return "Base CC time"
+        return "UnCC"
+    return "CC"
 
 
 def load_eras():
@@ -69,6 +74,118 @@ def load_eras():
         key = (fitrow["pair_type"], fitrow["gain_selection"], fitrow["calibration_state"], fitrow["region"])
         eras[era_key][key] = (fitrow, style.read_rows(bin_files[0]))
     return eras
+
+
+def fit_points_with_errors(points, initial):
+    """Refit selected points and return parameters, errors, and fit quality."""
+    from ROOT import TF1, TGraphErrors
+    from resolution_fit_full_summary_report import _body_chi2
+    graph = TGraphErrors(len(points))
+    for index, (x, y, error) in enumerate(points):
+        graph.SetPoint(index, x, y)
+        graph.SetPointError(index, 0.0, max(error, 1e-9))
+    low, high = min(p[0] for p in points), max(p[0] for p in points)
+    if not high > low > 0:
+        return None
+    function = TF1("presentation_cc_refit", "sqrt((([0]*[0])/(x*x))+(2*[1]*[1])+([2]*[2]/x))", low, high)
+    initial = [max(float(v), 1e-4) for v in initial]
+    function.SetParameters(*initial)
+    limits = (max(100.0, 4*initial[0]), max(2.0, 4*initial[1]), max(10.0, 4*initial[2]))
+    for i, upper in enumerate(limits):
+        function.SetParLimits(i, 0.0, upper)
+    try:
+        result = graph.Fit(function, "QSN")
+        status = int(result)
+        covariance = int(result.Get().CovMatrixStatus())
+    except Exception:
+        return None
+    parameters = tuple(float(function.GetParameter(i)) for i in range(3))
+    errors = tuple(float(function.GetParError(i)) for i in range(3))
+    at_limit = any(value <= 1e-5*max(1.0, abs(value), abs(limit)) or
+                   value >= limit-1e-5*max(1.0, abs(value), abs(limit))
+                   for value, limit in zip(parameters, limits))
+    if status or covariance < 2 or at_limit or not all(math.isfinite(v) for v in parameters+errors):
+        return None
+    return parameters, errors, _body_chi2(parameters, points)
+
+
+def load_base_cc(eras, summary_path):
+    """Load only the newest 2025/26 CC tags from a batch-summary folder."""
+    from resolution_fit_full_summary_report_v2 import selected_fit
+    summary_path = Path(summary_path).expanduser().resolve()
+    rows = list(csv.DictReader(summary_path.open(newline="")))
+    candidates = collections.defaultdict(list)
+    for row in rows:
+        tag = row.get("dataset_tag", "")
+        if row.get("processing_status") == "success" and not tag.lower().startswith("uncorr_"):
+            match = re.search(r"eg_(25|26)_", tag)
+            if match:
+                candidates[match.group(1)].append(row)
+    # A single tag per year avoids mixing reprocessed inputs from the same era.
+    chosen_tags = {}
+    for year, year_rows in candidates.items():
+        tags = sorted({r["dataset_tag"] for r in year_rows})
+        chosen_tags[year] = max(tags, key=lambda t: (re.search(r"_v(\d+)", t).group(1) if re.search(r"_v(\d+)", t) else "", t))
+    audit_rows = []
+    for row in rows:
+        tag = row.get("dataset_tag", "")
+        match = re.search(r"eg_(25|26)_", tag)
+        if not match or chosen_tags.get(match.group(1)) != tag or row.get("processing_status") != "success":
+            continue
+        bin_path = summary_path.parent / Path(row["bin_csv_file"]).name
+        if not bin_path.is_file():
+            raise RuntimeError(f"Missing bin-results CSV: {bin_path}")
+        bins = list(csv.DictReader(bin_path.open(newline="")))
+        points = []
+        for item in bins:
+            try:
+                x, y, error = (float(item[k]) for k in ("x_center", "sigma_fitted_scatter_nsc", "sigma_fitted_scatter_nsc_error"))
+            except (ValueError, TypeError, KeyError):
+                continue
+            if all(math.isfinite(v) for v in (x, y, error)) and x > 0 and y > 0 and error > 0:
+                points.append((x, y, error))
+        if len(points) < 4:
+            continue
+        params = tuple(float(row.get(f"fitted_scatter_nsc_{k}", "nan")) for k in ("noise", "constant", "stochastic"))
+        errors = tuple(float(row.get(f"fitted_scatter_nsc_{k}_error", "nan")) for k in ("noise", "constant", "stochastic"))
+        fit_used = "inclusive_report_fit"
+        if row.get("fitted_scatter_nsc_valid") != "1" or not all(math.isfinite(v) for v in params+errors):
+            # Recover the one failed inclusive fit directly from its bin points.
+            seed = tuple(float(row.get(f"model_aware_nsc_{k}", "nan")) for k in ("noise", "constant", "stochastic"))
+            recovered = fit_points_with_errors(points, seed) if all(math.isfinite(v) for v in seed) else None
+            if not recovered:
+                print(f"Skipping unusable fit: {row['hist_name']}")
+                continue
+            params, errors, _ = recovered
+            fit_used = "inclusive_bin_refit"
+        selection_row = dict(row)
+        selection_row.update({f"fitted_scatter_nsc_{k}": str(v) for k, v in zip(("noise", "constant", "stochastic"), params)})
+        selected, excluded = selected_fit(selection_row, bins)
+        if excluded:
+            body_fit = fit_points_with_errors(points[:-excluded], selected)
+            if body_fit:
+                params, errors, _ = body_fit
+                fit_used = "tail_excluded_body_refit"
+            else:
+                excluded = 0
+        fitrow = dict(row)
+        fitrow.update({"processing_status": "success", "fit_used": fit_used,
+                       "excluded_tail_bins": str(excluded),
+                       "fit_noise_N": str(params[0]), "fit_noise_N_error": str(errors[0]),
+                       "fit_constant_C": str(params[1]), "fit_constant_C_error": str(errors[1]),
+                       "fit_stochastic_S": str(params[2]), "fit_stochastic_S_error": str(errors[2]),
+                       "selection_source": "resolution_fit_full_summary_report_v2 selection; CC batch fit"})
+        era_key = (int(row["run_start"]), int(row["run_end"]), tag)
+        key = (row["pair_type"], row["gain_selection"], row["calibration_state"], row["region"])
+        eras[era_key][key] = (fitrow, list(csv.DictReader(bin_path.open(newline=""))))
+        audit_rows.append(fitrow)
+    if audit_rows:
+        audit_path = style.HERE / "fit_selection_audit_CC.csv"
+        fields = list(audit_rows[0])
+        with audit_path.open("w", newline="") as output:
+            writer = csv.DictWriter(output, fieldnames=fields, extrasaction="ignore")
+            writer.writeheader(); writer.writerows(audit_rows)
+    print("Loaded CC tags:", ", ".join(f"20{year}={tag}" for year, tag in sorted(chosen_tags.items())))
 
 
 def label_pair_calibration(pair, cali):
@@ -121,6 +238,9 @@ def html_caption(era_label, subtitle, curves, dataset_tag):
             excluded.append(f"{label} ({count})")
     if excluded:
         parts.append("High-energy points inconsistent with the fit body were excluded for " + ", ".join(excluded) + "; they remain visible as same-color crosses.")
+    refitted = [label for _, label, record in curves if record[0].get("fit_used") == "inclusive_bin_refit"]
+    if refitted:
+        parts.append("The invalid batch NSC fit was refit from the valid resolution-bin points for " + ", ".join(refitted) + ".")
     return "<br>".join(html.escape(part) for part in parts)
 
 
@@ -130,7 +250,7 @@ def build_gallery(generated, eras):
         grouped[item["family"]][item["era_key"]].append(item)
     nav = ['<nav class="family-nav"><strong>Full set · jump to family:</strong>']
     sections = ['<!-- FULL_SET_GALLERY_START -->', '<h2>Full plot set · grouped by family</h2>',
-                '<p>Each family contains plots for all complete Run 2 and Run 3 era records in the fit report. Production labels appear inside the plot. Tail-excluded high-energy points retain their series colors and use crosses; captions identify the fits where this occurred. For 2025 and 2026, captions identify the CC-time input basis separately from the Chronus calibration state.</p>']
+                '<p>Each family contains plots for complete Run 2 and Run 3 era records. Production labels appear inside the plot. Tail-excluded high-energy points retain their series colors and use crosses; captions identify those fits. For 2025 and 2026, CC and UnCC identify the input time basis, separately from the Chronus calibration state. Selected-fit records are linked below.</p>']
     for slug, title, description in FAMILIES:
         nav.append(f'<a href="#{slug}">{html.escape(title)}</a>')
         family_items = grouped.get(slug, {})
@@ -172,8 +292,11 @@ def main():
                         help="Render only this family while refreshing the complete gallery.")
     parser.add_argument("--year", type=int, choices=range(2016, 2027), action="append",
                         help="Render only this year (repeat for multiple years) while refreshing the complete gallery.")
+    parser.add_argument("--base-cc-summary", help="Add the newest 2025/2026 CC-time records from a batch resolution_fit_summary.csv.")
     args = parser.parse_args()
     eras = load_eras()
+    if args.base_cc_summary:
+        load_base_cc(eras, args.base_cc_summary)
     cc_bases_by_year = collections.defaultdict(set)
     for era_key in eras:
         year, _, _, _, _ = era_description(era_key[2])

@@ -49,6 +49,7 @@ test/*WorkSpace/
 *.log
 *.png
 *.pdf
+*.md
 __*
 !KUCMSSkimmer/ecal_config/config_ecalcali/
 !KUCMSSkimmer/ecal_config/config_ecalcali/*.txt
