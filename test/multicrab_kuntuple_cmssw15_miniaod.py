@@ -130,19 +130,21 @@ def docrab( dataset ):
             #if '-v2' in inDO[0] :
             #    primaryDataset = primaryDataset + '_v2'
             #primaryDataset = (inDO[0].split('/')[1]).split('_Tune')[0]
-            primaryDataset = (inDO[0].split('/')[1]).split('_13T')[0]
+            #primaryDataset = (inDO[0].split('/')[1]).split('_UL')[0]
+            #primaryDataset = (inDO[0].split('/')[1]).split('_13T')[0]
             #primaryDataset = (inDO[0].split('/')[1]).split('-sherpa')[0]
             print( primaryDataset )
             #runEra         = (inDO[0].split('/')[2]) # justin
             #runEra         = (inDO[0].split('/')[2]).split('-P')[0]
             #runEra         = (inDO[0].split('/')[2]).split('BPixMiniAOD')[0]
-            runEra         = (inDO[0].split('/')[2]).split('RECO')[0]
+            #runEra         = (inDO[0].split('/')[2]).split('RECO')[0]
+            runEra         = (inDO[0].split('/')[2]).split('_UL')[0]
             print( runEra )
             dataset        = inDO[0].split('/')[3]
             print( dataset )
 
-            print( 'current KUCMSNtuple version : 34' )
-            version = '_v34'
+            print( 'current KUCMSNtuple version : 39' )
+            version = '_v39'
             # 25 Adds ECAL TimeError and GS info + Adds SV processing
             # 26 Adds Muon Object and loose Muon/electron counting
             # 27 Updated SV object
@@ -165,9 +167,9 @@ def docrab( dataset ):
             #trial          = "kucmsntuple_JetMET_R23_SVHPM100_MiniAOD_t2" + version #
 
             #trial          = "kucmsntuple_MET_R18_SVHPM100_MiniAODv2" + version #
-            trial          = "kucmsntuple_MET_R18D_SVHPM100_MiniAODv2" + version #
+            #trial          = "kucmsntuple_MET_R18D_SVHPM100_MiniAODv2" + version #
             #trial          = "kucmsntuple_MET_R17_SVHPM100_MiniAODv2" + version #
-            #trial          = "kucmsntuple_MET_R16_SVHPM100_MiniAODv2" + version #
+            trial          = "kucmsntuple_MET_R16_SVHPM100_MiniAODv2" + version #
 
             #trial          = "kucmsntuple_TTXJets_R23_SVIPM100" + version #
             #trial          = "kucmsntuple_GJets_R23_SVHPM100_MiniAOD" + version
@@ -231,19 +233,19 @@ def docrab( dataset ):
             #isrun2 = 'runera=Run3_2017'
             #config.JobType.pyCfgParams   = [gt,mcrab,efilter,isrun2]
 #>>>>>>>>>>>>>>>>>>>     #2018UL #globalTag=106X_dataRun2_v37
-            gt = 'globalTag=106X_dataRun2_v37' ## for MiniAODv2
-            isrun2 = 'runera=Run2_2018'
-            config.JobType.pyCfgParams   = [gt,mcrab,efilter,isrun2]
+            #gt = 'globalTag=106X_dataRun2_v37' ## for MiniAODv2
+            #isrun2 = 'runera=Run2_2018'
+            #config.JobType.pyCfgParams   = [gt,mcrab,efilter,isrun2]
 #>>>>>>>>>>>>>>>>>>>     #2017UL #globalTag=106X_dataRun2_v37
             #gt = 'globalTag=106X_dataRun2_v37' ## for MiniAODv2
             #isrun2 = 'runera=Run2_2017'
             #config.JobType.pyCfgParams   = [gt,mcrab,efilter,isrun2]
 #>>>>>>>>>>>>>>>>>>>     #2016UL #globalTag=106X_dataRun2_v37
-            #gt = 'globalTag=106X_dataRun2_v37' ## for MiniAODv2
+            gt = 'globalTag=106X_dataRun2_v37' ## for MiniAODv2
             # Choose the dataset's VFP period; the year-only tag is ambiguous.
-            #isrun2 = 'runera=Run2_2016_Pre'  # pre-VFP / HIPM
+            isrun2 = 'runera=Run2_2016_Pre'  # pre-VFP / HIPM
             #isrun2 = 'runera=Run2_2016_Post' # post-VFP
-            #config.JobType.pyCfgParams   = [gt,mcrab,efilter,isrun2]
+            config.JobType.pyCfgParams   = [gt,mcrab,efilter,isrun2]
 
 #>>>>>>>>>>>>>>>>>>> RUN 3
 #>>>>>>>>>>>>>>>>>>>
@@ -333,12 +335,12 @@ def run_multi():
 
     runDataset = [
 
-        #["/MET/Run2016B-ver1_HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
-        #["/MET/Run2016B-ver2_HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
-        #["/MET/Run2016C-HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
-        #["/MET/Run2016D-HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
-        #["/MET/Run2016E-HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
-        #["/MET/Run2016F-HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
+        ["/MET/Run2016B-ver1_HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
+        ["/MET/Run2016B-ver2_HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
+        ["/MET/Run2016C-HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
+        ["/MET/Run2016D-HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
+        ["/MET/Run2016E-HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
+        ["/MET/Run2016F-HIPM_UL2016_MiniAODv2-v2/MINIAOD",1],
         #["/MET/Run2016F-UL2016_MiniAODv2-v2/MINIAOD",1],
         #["/MET/Run2016G-UL2016_MiniAODv2-v2/MINIAOD",1],
         #["/MET/Run2016H-UL2016_MiniAODv2-v2/MINIAOD",1],
@@ -352,7 +354,7 @@ def run_multi():
         #["/MET/Run2018A-UL2018_MiniAODv2_GT36-v1/MINIAOD",1],
         #["/MET/Run2018B-UL2018_MiniAODv2_GT36-v1/MINIAOD",1],
         #["/MET/Run2018C-UL2018_MiniAODv2_GT36-v1/MINIAOD",1],
-        ["/MET/Run2018D-UL2018_MiniAODv2_GT36-v1/MINIAOD",1],
+        #["/MET/Run2018D-UL2018_MiniAODv2_GT36-v1/MINIAOD",1],
 
         #["/EGamma/Run2018C-UL2018_MiniAODv2_GT36-v1/MINIAOD",1],
 
