@@ -28,8 +28,9 @@
 
 // Build the two RJR frame hierarchies and initialize the skimmer-wide state.
 KUCMSAodSkimmer::KUCMSAodSkimmer( bool doLocal ){
+
   // Preserve current FastSim timing with raw-amplitude resolution lookups.
-  useFastSimRawAmplitudeTimeModel = true;
+  useFastSimRawAmplitudeTimeModel = false;
 
   // Standard RestFrames topology:
   // LAB -> S -> (X2a, X2b), with each X2 decaying to one invisible X1 and
@@ -373,7 +374,7 @@ KUCMSAodSkimmer::KUCMSAodSkimmer( bool doLocal ){
   setGenInfoBase(hasGenInfoFlag);
   setDoSVsBase(doSVs);
   setNewSigBase(true);
-  setHTLPathsBase(false);
+  //setHTLPathsBase(false);
   setDoUnCCBase(false);
 
   // for photons GJet selections
