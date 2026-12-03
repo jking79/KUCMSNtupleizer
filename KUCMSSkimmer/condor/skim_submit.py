@@ -846,6 +846,15 @@ def build_skimmer_flags(metadata, args, timecali):
     )
     if metadata['mctype'] != 1:
         flags += ' --hasGenInfo'
+    # Time-resolution model.  Adjusted amplitude (amplitude/sqrt2 lookup) is
+    # the skimmer default since c27f98a; pass it explicitly anyway so a sandbox
+    # built from an older binary (raw-amplitude default) cannot produce
+    # raw-amplitude skims under the unlabeled default tag.  --raw-amplitude
+    # selects the old model and is labeled _rawamp (see resolve_job_tag).
+    if args.raw_amplitude:
+        flags += ' --fastSimRawAmplitudeTimeModel'
+    else:
+        flags += ' --noFastSimRawAmplitudeTimeModel'
     if not args.psiche:
         flags += ' --noBHC'
     if args.no_sv:
@@ -1319,8 +1328,9 @@ def tag_version(tag):
 
 def resolve_job_tag(args):
     """Submission job tag: --tag (default: branch mask alias, else the mask
-    file name, or fullskim when no mask is applied), plus _v<N> when
-    --version is given."""
+    file name, or fullskim when no mask is applied, plus _rawamp when
+    --raw-amplitude selects the old raw-amplitude time model), plus _v<N>
+    when --version is given."""
     if args.tag is not None:
         tag = args.tag
     elif args.branch_mask_alias:
@@ -1329,6 +1339,8 @@ def resolve_job_tag(args):
         tag = os.path.splitext(os.path.basename(args.branch_mask))[0]
     else:
         tag = 'fullskim'
+    if args.tag is None and args.raw_amplitude:
+        tag += '_rawamp'
     if args.version:
         tag += '_v' + skim_version_number(args.version)
     return tag
@@ -2874,6 +2886,11 @@ def main():
              'or config/branch_masks/llpcombine_analysis_exact.txt. '
              'Default: rjrskim. Use "none" to write all branches (tag fullskim).')
     parser.add_argument('--psiche',  action='store_true', help='Enable PSICHE jets (default: off)')
+    parser.add_argument('--raw-amplitude', dest='raw_amplitude', action='store_true',
+        help='Use the old raw-amplitude time-resolution model (skimmer '
+             '--fastSimRawAmplitudeTimeModel) and append _rawamp to the default '
+             'skim tag. Default: adjusted amplitude, unlabeled (e.g. rjrskim). '
+             'Needs a skimmer binary built from this commit or later.')
     parser.add_argument('--dxy-scale', dest='dxy_scale', default='off',
         choices=['off', 'nominal', 'up', 'down'],
         help='FastSim SV dxySig ("Sxy") scale correction (hadronic tailfrac calibration, '
@@ -2994,6 +3011,8 @@ def main():
         print('  Ntuple tag:     ', paths.ntuple_tag)
         print('  Skim tag:       ', args.tag)
         print('  Branch mask:    ', branch_mask_display(args.branch_mask))
+        print('  Time res model: ', 'raw amplitude (old)' if args.raw_amplitude
+              else 'adjusted amplitude (default)')
         if applied_dxy_scale != 'off':
             print('  dxySig scale:   ', applied_dxy_scale)
         print('  Input files:    ', len(root_files))
