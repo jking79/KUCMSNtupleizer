@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tarfile
 from collections import namedtuple
+from decimal import Decimal
 
 # ---------------------------------------------------------------------------
 # Hard-coded cross sections and metadata from master lists
@@ -1249,6 +1250,26 @@ def normalize_signal_ctau_tag(sample):
     return _N2CTAU_TOKEN_RE.sub(r'ct\1', sample)
 
 
+_SPLITSUSY_CTAU_MM_RE = re.compile(r'(?<=_)ctau(\d+(?:p\d+)?)(?![0-9p])')
+
+
+def splitsusy_ctau_cm_tag(sample):
+    """Rewrite the splitSUSY lifetime token, which is in mm ('ctau100p0'), to
+    the explicit-cm spelling 'ctau-10cm' ('ctau1p0' -> 'ctau-0p1cm'), matching
+    the cm process keys of the other signal samples.  Only names starting with
+    'splitSUSY_' are touched; EventCount keys use the raw task suffix and are
+    unaffected."""
+    if not sample.startswith('splitSUSY_'):
+        return sample
+
+    def to_cm(match):
+        cm = Decimal(match.group(1).replace('p', '.')) / 10
+        text = format(cm.normalize(), 'f')
+        return 'ctau-' + text.replace('.', 'p') + 'cm'
+
+    return _SPLITSUSY_CTAU_MM_RE.sub(to_cm, sample)
+
+
 def make_sample_tag(raw_task_suffix):
     tier_tokens = {'MiniAOD', 'MINIAOD', 'AODSIM', 'MINI', 'MIN'}
     tokens = [token for token in raw_task_suffix.split('_') if token not in tier_tokens]
@@ -1257,7 +1278,7 @@ def make_sample_tag(raw_task_suffix):
         sample = sample[len('SMS-'):]
     elif sample.startswith('SMS_'):
         sample = sample[len('SMS_'):]
-    return normalize_signal_ctau_tag(normalize_signal_process_tag(sample))
+    return splitsusy_ctau_cm_tag(normalize_signal_ctau_tag(normalize_signal_process_tag(sample)))
 
 
 def make_ntuple_tag(collection_name):
