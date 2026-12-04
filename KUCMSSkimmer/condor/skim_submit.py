@@ -195,7 +195,7 @@ TIMECALI = {
 }
 
 DATA_KEYWORDS  = {'MET', 'JetMET', 'JetMET0', 'JetMET1', 'JetHT', 'EGamma', 'EGamma0', 'EGamma1', 'EGamma2', 'DisJet'}
-SIGNAL_KEYWORDS = {'SMS', 'gogoG', 'gogoZ', 'gogoGZ', 'sqsqG', 'GlGl', 'T5Zg', 'T5HH', 'splitSUSY'}
+SIGNAL_KEYWORDS = {'SMS', 'gogoG', 'gogoZ', 'gogoGZ', 'sqsqG', 'GlGl', 'T5Zg', 'T5HH', 'T5hh', 'splitSUSY'}
 BRANCH_MASKS = {
     'rjrskim': 'config/branch_masks/rjrskim.txt',
     'llpCombineSkim': 'config/branch_masks/llpcombine_analysis_exact.txt',
@@ -446,7 +446,7 @@ def signal_process_key(name):
         return 'sqsqG'
     if 'T5Zg' in name:
         return 'gogoGZ'
-    if 'T5HH' in name or 'gogoHH' in name:
+    if 'T5HH' in name.upper() or 'gogoHH' in name:
         return 'gogoHH'
     if 'GlGl-GZ' in name or 'GlGlGZ' in name or 'gogoGZ' in name:
         return 'gogoGZ'
@@ -1290,6 +1290,11 @@ def make_sample_tag(raw_task_suffix):
     return splitsusy_ctau_cm_tag(normalize_signal_ctau_tag(normalize_signal_process_tag(sample)))
 
 
+_NTUPLE_TIER_TOKEN_RE = re.compile(
+    r'FullMini|FULLMINI|FastMini|FASTMINI|Fast\d*|FASTSIM|FastSim|AODSIM|MiniAOD|MINIAOD'
+)
+
+
 def make_ntuple_tag(collection_name):
     core = remove_prefix_once(collection_name, 'kucmsntuple_')
     tokens = core.split('_')
@@ -1299,7 +1304,15 @@ def make_ntuple_tag(collection_name):
             start = i
             break
     if start is None:
-        raise ValueError('Collection has no SV* ntuple token: ' + collection_name)
+        # Collections without an SV* config token (e.g. 'T5hh_FullMini_v39')
+        # start the ntuple tag at their production-tier token instead.
+        for i, token in enumerate(tokens):
+            if _NTUPLE_TIER_TOKEN_RE.fullmatch(token):
+                start = i
+                break
+    if start is None:
+        raise ValueError('Collection has no SV* or tier (FullMini/Fast1/...) ntuple token: '
+                         + collection_name)
     kept = [token for token in tokens[start:] if token not in {'MiniAOD', 'MINIAOD'}]
     return '_'.join(kept)
 
