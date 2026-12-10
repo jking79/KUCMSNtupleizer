@@ -86,6 +86,7 @@ int main ( int argc, char *argv[] ){
       else if( option == "--noSVorPho" ) noSVorPho = true;
       else if( option == "--gJetEvents" ) gJetEvents = true;
       else if( option == "--noFastSimRawAmplitudeTimeModel" ) useFastSimRawAmplitudeTimeModel = false;
+      else if( option == "--fastSimRawAmplitudeTimeModel" ) useFastSimRawAmplitudeTimeModel = true;
       else if( option == "--noBHC" ) noBHC = true;
       else if( option == "--noSV" ) noSV = true;
       else if( option == "--dataSetKey" ) key = nextValue();
@@ -118,7 +119,8 @@ int main ( int argc, char *argv[] ){
     cout << "   --genSigPerfect                      turn on gensigperfect (default = false)" << endl;
     cout << "   --noSVorPho                          selection doesn't have SV or photon (default = false)" << endl;
     cout << "   --gJetEvents                         save only gamma+jet selected events (default = false)" << endl;
-    cout << "   --noFastSimRawAmplitudeTimeModel     disable the FastSim raw-amplitude time model (default = enabled)" << endl;
+    cout << "   --noFastSimRawAmplitudeTimeModel     use the adjusted-amplitude time resolution lookup (default)" << endl;
+    cout << "   --fastSimRawAmplitudeTimeModel       use the old raw-amplitude time model (default = disabled)" << endl;
     cout << "   --noBHC                              will not run BHC objects (default = false - BHC on)" << endl;
     cout << "   --noSV                               will not run SV collection (default = false - SVs on)" << endl;
     cout << "   --HLTPathsOff                        sets whether to do certain HLT path branches (default = true - on)" << endl;

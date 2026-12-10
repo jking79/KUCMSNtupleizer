@@ -44,7 +44,7 @@ void KUCMSAodSkimmer::processGenParticles(){
   int nN0fsqk = 0;
   int nN0fsg = 0;
 
-  struct X2LifetimeInfo {
+  struct LLPLifetimeInfo {
     int genIndex;
     float energy;
     float eta;
@@ -63,7 +63,7 @@ void KUCMSAodSkimmer::processGenParticles(){
 
   //std::cout << "New Event ----------------------------------" << std::endl;
   int nGenParts = Gen_pdgId->size();
-  std::vector<X2LifetimeInfo> validX2Lifetimes;
+  std::vector<LLPLifetimeInfo> validLLPLifetimes;
   std::vector<bool> hasValidLifetimeForMother(nGenParts, false);
   for( int it = 0; it < nGenParts; it++ ){
 
@@ -130,7 +130,7 @@ void KUCMSAodSkimmer::processGenParticles(){
       std::isfinite(momctau) && momctau > 0.f;
 
       if( validLifetime ){
-        validX2Lifetimes.push_back({
+        validLLPLifetimes.push_back({
           momIndx, momenergy, mometa, momphi, mommass, displacment, genmomp,
           mompdg, mompt, momvx, momvy, momvz, mombeta, momctau
         });
@@ -205,11 +205,67 @@ void KUCMSAodSkimmer::processGenParticles(){
 
   }//<<>>for( int it = 0; it < nGenParts; it++ )
 
-  std::sort(validX2Lifetimes.begin(), validX2Lifetimes.end(),
-  []( const X2LifetimeInfo& lhs, const X2LifetimeInfo& rhs ){
+  // Long-lived gluinos (split SUSY: gluino -> q qbar N1).  Only used when the
+  // event has no X2 lifetime, so gluino-pair samples whose LLP is the N2 keep
+  // the X2 definition above.  In Pythia's R-hadron treatment the gluino is
+  // re-created at the R-hadron decay point (status 106 in the central UL
+  // samples); its retained N1 child points to that copy, but the copy's own
+  // mother link skips the dropped R-hadron and lands on a beam proton.  So the
+  // decaying copy is found through its N1 child, its decay vertex is its own
+  // (production) vertex, and the production vertex is that of the earliest
+  // gluino in the record, i.e. the hard-scatter copy.
+  if( validLLPLifetimes.empty() ){
+    int hardGluinoIdx = -1;
+    for( int it = 0; it < nGenParts; it++ ){
+      if( (*Gen_pdgId)[it] == 1000021 ){ hardGluinoIdx = it; break; }
+    }//<<>>for( int it = 0; it < nGenParts; it++ )
+
+    for( int it = 0; it < nGenParts && hardGluinoIdx >= 0; it++ ){
+      if( (*Gen_pdgId)[it] != 1000022 ) continue;
+      const int momIndx = (*Gen_motherIdx)[it];
+      if( momIndx < 0 || momIndx >= nGenParts || momIndx == hardGluinoIdx ) continue;
+      if( (*Gen_pdgId)[momIndx] != 1000021 || hasValidLifetimeForMother[momIndx] ) continue;
+
+      const float prodVx = (*Gen_vx)[hardGluinoIdx];
+      const float prodVy = (*Gen_vy)[hardGluinoIdx];
+      const float prodVz = (*Gen_vz)[hardGluinoIdx];
+      const float gpx = (*Gen_px)[momIndx];
+      const float gpy = (*Gen_py)[momIndx];
+      const float gpz = (*Gen_pz)[momIndx];
+      const float gp = hypo( gpx, gpy, gpz );
+      const float gmass = (*Gen_mass)[momIndx];
+      const float genergy = (*Gen_energy)[momIndx];
+      const float geta = (*Gen_eta)[momIndx];
+      const float gphi = (*Gen_phi)[momIndx];
+      const float gpt = (*Gen_pt)[momIndx];
+      const float decayLength = hypo( (*Gen_vx)[momIndx] - prodVx,
+      (*Gen_vy)[momIndx] - prodVy, (*Gen_vz)[momIndx] - prodVz );
+      const float gbeta = genergy > 0.f ? gp/genergy : -1.f;
+      const float gctau = ( gp > 0.f && gmass > 0.f ) ? decayLength*gmass/gp : -1.f;
+
+      const bool validLifetime = std::isfinite(decayLength) && decayLength > 0.f &&
+      std::isfinite(gp) && gp > 0.f && std::isfinite(gmass) && gmass > 0.f &&
+      std::isfinite(genergy) && genergy > 0.f &&
+      std::isfinite(geta) && std::isfinite(gphi) && std::isfinite(gpt) &&
+      std::isfinite(prodVx) && std::isfinite(prodVy) && std::isfinite(prodVz) &&
+      std::isfinite(gbeta) && gbeta > 0.f && std::isfinite(gctau) && gctau > 0.f;
+
+      if( validLifetime ){
+        validLLPLifetimes.push_back({
+          momIndx, genergy, geta, gphi, gmass, decayLength, gp,
+          1000021u, gpt, prodVx, prodVy, prodVz, gbeta, gctau
+        });
+        hasValidLifetimeForMother[momIndx] = true;
+        selGenPart.fillBranch( "genLLPMass", gmass );
+      }//<<>>if( validLifetime )
+    }//<<>>for( int it = 0; it < nGenParts && hardGluinoIdx >= 0; it++ )
+  }//<<>>if( validLLPLifetimes.empty() )
+
+  std::sort(validLLPLifetimes.begin(), validLLPLifetimes.end(),
+  []( const LLPLifetimeInfo& lhs, const LLPLifetimeInfo& rhs ){
     return lhs.genIndex < rhs.genIndex;
   });
-  const int nValidXs = static_cast<int>(validX2Lifetimes.size());
+  const int nValidXs = static_cast<int>(validLLPLifetimes.size());
 
   //bool hasLSP( nLSPfXfSg > 0 );
   bool hasLSP( true );
@@ -267,7 +323,7 @@ void KUCMSAodSkimmer::processGenParticles(){
 
   if( doNewSigBase ){
 
-    const auto fillX2Lifetime = [&]( const X2LifetimeInfo& x2, const std::string& label ){
+    const auto fillLLPLifetime = [&]( const LLPLifetimeInfo& x2, const std::string& label ){
       selGenPart.fillBranch( label + "_energy", x2.energy );
       selGenPart.fillBranch( label + "_phi", x2.phi );
       selGenPart.fillBranch( label + "_mass", x2.mass );
@@ -286,8 +342,8 @@ void KUCMSAodSkimmer::processGenParticles(){
 
     geVects.set( "xa5vec", std::vector<float>(7, -1.f) );
     geVects.set( "xb5vec", std::vector<float>(7, -1.f) );
-    if( nValidXs > 0 ) fillX2Lifetime(validX2Lifetimes[0], "Xa");
-    if( nValidXs > 1 ) fillX2Lifetime(validX2Lifetimes[1], "Xb");
+    if( nValidXs > 0 ) fillLLPLifetime(validLLPLifetimes[0], "Xa");
+    if( nValidXs > 1 ) fillLLPLifetime(validLLPLifetimes[1], "Xb");
 
     //selGenPart.fillBranch( "Evt_isGG", evtIsZZ );
     //selGenPart.fillBranch( "Evt_isGZ", evtIsZG );
@@ -370,7 +426,7 @@ void KUCMSAodSkimmer::setGenBranches( TTree* fOutTree ){
   selGenPart.makeBranch( "Evt_isZZ", BOOL );
   selGenPart.makeBranch( "Evt_nXs", INT );
   selGenPart.makeBranch( "Evt_nValidXs", INT,
-  "unique terminal X2 mothers with a positive finite reconstructed lifetime" );
+  "unique decaying LLPs (X2, else gluino) with a positive finite reconstructed lifetime" );
 
   selGenPart.attachBranches( fOutTree );
 
