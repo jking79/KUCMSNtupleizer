@@ -26,6 +26,8 @@ KUCMSSkimmer/condor/Output/
 KUCMSSkimmer/condor/testOutput/
 KUCMSSkimmer/condor/haddScripts/
 KUCMSSkimmer/condor/jwk_old_output/
+KUCMSSkimmer/condor/old_condor_logs
+KUCMSSkimmer/condor/doneCondorOuts/
 KUCMSSkimmer/config/ntuple_master_lists/*.txt
 KUCMSSkimmer/ecal_config/*bak.root
 .nfs*
@@ -47,6 +49,7 @@ test/*WorkSpace/
 *.log
 *.png
 *.pdf
+*.md
 __*
 !KUCMSSkimmer/ecal_config/config_ecalcali/
 !KUCMSSkimmer/ecal_config/config_ecalcali/*.txt

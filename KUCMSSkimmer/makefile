@@ -1,16 +1,28 @@
 # Compiler and flags
 
 CC = g++
-CXXFLAGS_COMMON = -O3 -march=native -ffast-math -funroll-loops -flto -fno-trapping-math -funsafe-math-optimizations -fomit-frame-pointer -fno-math-errno
-CXXFLAGS_COMMON += -std=c++17
-CXXFLAGS_DEBUG = -g -O0 -Wall -Wextra
-CXXFLAGS_RELEASE = $(CXXFLAGS_COMMON)
-CXXFLAGS ?= $(CXXFLAGS_RELEASE)
+BUILD ?= release
+
+CXXFLAGS_RELEASE = -O3 -march=native -ffast-math -fno-finite-math-only -funroll-loops -flto -fno-trapping-math -funsafe-math-optimizations -fomit-frame-pointer -fno-math-errno -std=c++17
+CXXFLAGS_DEBUG = -g -O0 -Wall -Wextra -fno-finite-math-only -std=c++17
+
+ifeq ($(BUILD),release)
+CXXFLAGS_DEFAULT = $(CXXFLAGS_RELEASE)
+BUILD_SUFFIX =
+else ifeq ($(BUILD),debug)
+CXXFLAGS_DEFAULT = $(CXXFLAGS_DEBUG)
+BUILD_SUFFIX = .debug
+else
+$(error Unsupported BUILD '$(BUILD)'; expected 'release' or 'debug')
+endif
+
+# A command-line CXXFLAGS override remains supported and is used as-is.
+CXXFLAGS ?= $(CXXFLAGS_DEFAULT)
 
 # Root and RestFrames
 
 RTCFLAGS = $(shell root-config --cflags)
-RTGLIBS = $(shell root-config --glibs)
+RTGLIBS = $(shell root-config --glibs) -lMinuit2
 RFCFLAGS = $(shell restframes-config --cxxflags)
 RFGLIBS = $(shell restframes-config --libs)
 
@@ -31,9 +43,11 @@ BCGLIBS = -L/uscms/home/mlazarov/nobackup/CMSSW_13_3_3/src/BayesianClustering/li
 # Project include and object directories
 
 INCDIR = ./include
-OBJDIR = ./obj
+OBJROOT = ./obj
+OBJDIR = $(OBJROOT)/$(BUILD)
 $(shell mkdir -p $(OBJDIR))
-MAINOBJDIR = ./mainobj
+MAINOBJROOT = ./mainobj
+MAINOBJDIR = $(MAINOBJROOT)/$(BUILD)
 $(shell mkdir -p $(MAINOBJDIR))
 
 IFLAGS = -I../interface
@@ -48,7 +62,7 @@ SRCDIR = ./src
 RJR_SRC = $(SRCDIR)/rjr_plotting.cpp
 
 MAIN_CPP := $(SRCDIR)/runKUCMSAodSVSkimmer.cpp $(SRCDIR)/runLocalKUCMSAodSVSkimmer.cpp 
-MAIN_CPP += $(TCALI_SRCDIR)/makeKUCMSTimeCalibration.cpp $(TCALI_SRCDIR)/makeKUCMSTimeResolution.cpp
+MAIN_CPP += $(TCALI_SRCDIR)/makeKUCMSTimeCalibration.cpp $(TCALI_SRCDIR)/makeKUCMSTimeResolution.cpp $(TCALI_SRCDIR)/makeKUCMSTimeResolutionBatch.cpp
 SUPPORT_CPP := $(filter-out $(MAIN_CPP), $(wildcard $(SRCDIR)/*.cpp) $(wildcard $(SRCDIR)/*.cc) ) 
 SUPPORT_CPP := $(filter-out $(MAIN_CPP), $(wildcard $(TCALI_SRCDIR)/*.cpp) $(wildcard $(TCALI_SRCDIR)/*.cc))
 SUPPORT_CPP += $(filter-out $(MAIN_CPP) $(RJR_SRC), $(wildcard $(SRCDIR)/*.cpp) $(wildcard $(SRCDIR)/*.cc))
@@ -57,11 +71,12 @@ OBJ_FILES := $(OBJ_FILES:.cc=.o) # handle .cc extension
 
 # Default target
 
-EXE_MAIN = runKUCMSAodSVSkimmer.obj
-EXE_LOCAL = runLocalKUCMSAodSVSkimmer.obj
-EXE_CALI = makeKUCMSTimeCalibration.obj
-EXE_RES = makeKUCMSTimeResolution.obj
-EXE_RJR = rjr_plotting.obj
+EXE_MAIN = runKUCMSAodSVSkimmer$(BUILD_SUFFIX).obj
+EXE_LOCAL = runLocalKUCMSAodSVSkimmer$(BUILD_SUFFIX).obj
+EXE_CALI = makeKUCMSTimeCalibration$(BUILD_SUFFIX).obj
+EXE_RES = makeKUCMSTimeResolution$(BUILD_SUFFIX).obj
+EXE_RES_BATCH = makeKUCMSTimeResolutionBatch$(BUILD_SUFFIX).obj
+EXE_RJR = rjr_plotting$(BUILD_SUFFIX).obj
 RJR_OBJ = $(MAINOBJDIR)/rjr_plotting.o
 
 # Colored output
@@ -71,29 +86,40 @@ COLOR_GREEN = \033[1;32m
 COLOR_RED = \033[1;31m
 COLOR_RESET = \033[0m
 
+# Header dependency tracking: each compile also writes a .d file next to its
+# .o listing every header it includes, so editing a header rebuilds every
+# object that uses it (stale objects with an old class layout cause segfaults).
+# Kept separate from CXXFLAGS so a command-line CXXFLAGS override keeps it.
+
+DEPFLAGS = -MMD -MP
+
 # Pattern rule for compiling .cpp and .cc
 
 $(MAINOBJDIR)/%.o: $(SRCDIR)/%.cpp
 	@echo -e "$(COLOR_YELLOW)Compiling main file $<$(COLOR_RESET)"
-	$(CC) $(CXXFLAGS) $(CXXFLAGS_COMMON) $(RTCFLAGS) $(RTGLIBS) $(RFCFLAGS) $(RFGLIBS) $(BCFLAGS) $(BCGLIBS) -I$(INCDIR) -I$(TCALI_INCDIR) $(IFLAGS) -c $< -o $@
+	$(CC) $(CXXFLAGS) $(DEPFLAGS) $(RTCFLAGS) $(RTGLIBS) $(RFCFLAGS) $(RFGLIBS) $(BCFLAGS) $(BCGLIBS) -I$(INCDIR) -I$(TCALI_INCDIR) $(IFLAGS) -c $< -o $@
 
 $(OBJDIR)/%.o: $(SRCDIR)/%.cc
 	@echo -e "$(COLOR_YELLOW)Compiling $<$(COLOR_RESET)"
-	$(CC) $(CXXFLAGS) $(CXXFLAGS_COMMON) $(RTCFLAGS) $(RTGLIBS) $(RFCFLAGS) $(RFGLIBS) $(BCFLAGS) $(BCGLIBS) -I$(INCDIR) -I$(TCALI_INCDIR) $(IFLAGS) -c $< -o $@
+	$(CC) $(CXXFLAGS) $(DEPFLAGS) $(RTCFLAGS) $(RTGLIBS) $(RFCFLAGS) $(RFGLIBS) $(BCFLAGS) $(BCGLIBS) -I$(INCDIR) -I$(TCALI_INCDIR) $(IFLAGS) -c $< -o $@
 
 $(OBJDIR)/%.o: $(TCALI_SRCDIR)/%.cpp
 	@echo -e "$(COLOR_YELLOW)Compiling $<$(COLOR_RESET)"
-	$(CC) $(CXXFLAGS) $(CXXFLAGS_COMMON) -I$(TCALI_INCDIR) -I$(INCDIR) $(RTCFLAGS) $(RTGLIBS) -c $< -o $@
+	$(CC) $(CXXFLAGS) $(DEPFLAGS) -I$(TCALI_INCDIR) -I$(INCDIR) $(RTCFLAGS) $(RTGLIBS) -c $< -o $@
 
 $(MAINOBJDIR)/%.o: $(TCALI_SRCDIR)/%.cpp
 	@echo -e "$(COLOR_YELLOW)Compiling $<$(COLOR_RESET)"
-	$(CC) $(CXXFLAGS) $(CXXFLAGS_COMMON) -I$(TCALI_INCDIR) -I$(INCDIR) $(RTCFLAGS) $(RTGLIBS) -c $< -o $@
+	$(CC) $(CXXFLAGS) $(DEPFLAGS) -I$(TCALI_INCDIR) -I$(INCDIR) $(RTCFLAGS) $(RTGLIBS) -c $< -o $@
+
+# Pull in the generated header dependencies (silently skipped on a fresh build)
+-include $(wildcard $(OBJDIR)/*.d $(MAINOBJDIR)/*.d)
 
 
 MAIN_OBJ := $(MAINOBJDIR)/runKUCMSAodSVSkimmer.o
 LOCAL_OBJ := $(MAINOBJDIR)/runLocalKUCMSAodSVSkimmer.o
 TCALI_OBJ := $(MAINOBJDIR)/makeKUCMSTimeCalibration.o
 TRES_OBJ  := $(MAINOBJDIR)/makeKUCMSTimeResolution.o
+TRES_BATCH_OBJ := $(MAINOBJDIR)/makeKUCMSTimeResolutionBatch.o
 
 # Executables
 
@@ -102,27 +128,38 @@ local: $(EXE_LOCAL)
 time: $(EXE_CALI) $(EXE_RES)
 cali: $(EXE_CALI) 
 res: $(EXE_RES)
+resbatch: $(EXE_RES_BATCH)
 rjr_plotting: $(EXE_RJR)
+
+debug:
+	$(MAKE) BUILD=debug remote
+
+debug-local:
+	$(MAKE) BUILD=debug local
 
 $(EXE_MAIN): $(OBJ_FILES) $(MAIN_OBJ)
 	@echo -e "$(COLOR_GREEN)Linking $@$(COLOR_RESET)"
-	$(CC) -o $@ $(OBJ_FILES) $(MAIN_OBJ) $(RTCFLAGS) $(RTGLIBS) $(RFCFLAGS) $(RFGLIBS) $(BCGLIBS) -pthread
+	$(CC) $(CXXFLAGS) -o $@ $(OBJ_FILES) $(MAIN_OBJ) $(RTCFLAGS) $(RTGLIBS) $(RFCFLAGS) $(RFGLIBS) $(BCGLIBS) -pthread
 
 $(EXE_LOCAL): $(OBJ_FILES) $(LOCAL_OBJ)
 	@echo -e "$(COLOR_GREEN)Linking $@$(COLOR_RESET)"
-	$(CC) -o $@ $(OBJ_FILES) $(LOCAL_OBJ) $(RTCFLAGS) $(RTGLIBS) $(RFCFLAGS) $(RFGLIBS) $(BCGLIBS) -pthread
+	$(CC) $(CXXFLAGS) -o $@ $(OBJ_FILES) $(LOCAL_OBJ) $(RTCFLAGS) $(RTGLIBS) $(RFCFLAGS) $(RFGLIBS) $(BCGLIBS) -pthread
 
 $(EXE_RJR): $(RJR_OBJ)
 	@echo -e "$(COLOR_GREEN)Linking $@$(COLOR_RESET)"
-	$(CC) -o $@ $(RJR_OBJ) $(RTCFLAGS) $(RTGLIBS) $(RFCFLAGS) $(RFGLIBS) -pthread
+	$(CC) $(CXXFLAGS) -o $@ $(RJR_OBJ) $(RTCFLAGS) $(RTGLIBS) $(RFCFLAGS) $(RFGLIBS) -pthread
 
 $(EXE_CALI): $(TCALI_OBJ) $(OBJDIR)/KUCMS_TimeCalibration.o
 	@echo -e "$(COLOR_GREEN)Linking $@$(COLOR_RESET)"
-	$(CC) -o $@ $(TCALI_OBJ) $(OBJDIR)/KUCMS_TimeCalibration.o $(CXXFLAGS_COMMON) $(RTCFLAGS) $(RTGLIBS) -pthread
+	$(CC) $(CXXFLAGS) -o $@ $(TCALI_OBJ) $(OBJDIR)/KUCMS_TimeCalibration.o $(RTCFLAGS) $(RTGLIBS) -pthread
 
 $(EXE_RES): $(TRES_OBJ) $(OBJDIR)/KUCMS_TimeCalibration.o
 	@echo -e "$(COLOR_GREEN)Linking $@$(COLOR_RESET)"
-	$(CC) -o $@ $(TRES_OBJ) $(OBJDIR)/KUCMS_TimeCalibration.o $(CXXFLAGS_COMMON) $(RTCFLAGS) $(RTGLIBS) -pthread
+	$(CC) $(CXXFLAGS) -o $@ $(TRES_OBJ) $(OBJDIR)/KUCMS_TimeCalibration.o $(RTCFLAGS) $(RTGLIBS) -pthread
+
+$(EXE_RES_BATCH): $(TRES_BATCH_OBJ) $(OBJDIR)/KUCMS_TimeCalibration.o
+	@echo -e "$(COLOR_GREEN)Linking $@$(COLOR_RESET)"
+	$(CC) $(CXXFLAGS) -o $@ $(TRES_BATCH_OBJ) $(OBJDIR)/KUCMS_TimeCalibration.o $(RTCFLAGS) $(RTGLIBS) -pthread
 
 
 # Condor tarball
@@ -163,11 +200,10 @@ print-main:
 
 clean:
 	@echo -e "$(COLOR_RED)Cleaning objects and executables$(COLOR_RESET)"
-	rm -rf $(OBJDIR)/*.o *.obj
+	rm -rf $(OBJROOT) $(MAINOBJROOT) *.obj
 	rm -rf condor/config.tgz
 	rm -rf .cache */*.pcm */*.o */*.so */*.d #purge all build artifacts
 
 # Phony targets
 
-.PHONY: all clean configtar rjr_plotting
-
+.PHONY: all clean configtar rjr_plotting debug debug-local
