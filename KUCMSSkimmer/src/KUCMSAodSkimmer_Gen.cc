@@ -11,24 +11,16 @@
 #include "KUCMSAodSVSkimmer.hh"
 #include "KUCMSHelperFunctions.hh"
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
 //#define DEBUG true
 #define DEBUG false
 
-//------------------------------------------------------------------------------------------------------------
-//------------------------------------------------------------------------------------------------------------
-//  do any processing and calulations for objects and save values to output varibles 
-//------------------------------------------------------------------------------------------------------------
-//------------------------------------------------------------------------------------------------------------
-
-// void KUCMSAodSkimmer::processTemplate(){
-// 	
-// 		Clear out branch vector varibles &/or initilize other out branch vars
-//	------------------------------------------------
-// 		Do any calculations / cuts
-//  ------------------------------------------------
-//		Fill out branch varibles
-//
-//}//<<>>void KUCMSAodSkimmer::processTemplate()
+// Generator-particle processing and branch registration.  Generator matching
+// is run first for events with generator information because FastSim timing
+// quantities can be consumed by later photon processing.
 
 void KUCMSAodSkimmer::processGenParticles(){
 
@@ -52,8 +44,27 @@ void KUCMSAodSkimmer::processGenParticles(){
   int nN0fsqk = 0;
   int nN0fsg = 0;
 
+  struct X2LifetimeInfo {
+    int genIndex;
+    float energy;
+    float eta;
+    float phi;
+    float mass;
+    float displacement;
+    float momentum;
+    uInt pdgId;
+    float pt;
+    float vx;
+    float vy;
+    float vz;
+    float beta;
+    float ctau;
+  };
+
   //std::cout << "New Event ----------------------------------" << std::endl;
   int nGenParts = Gen_pdgId->size();
+  std::vector<X2LifetimeInfo> validX2Lifetimes;
+  std::vector<bool> hasValidLifetimeForMother(nGenParts, false);
   for( int it = 0; it < nGenParts; it++ ){
 
     float displacment = (*Gen_momDisplacment)[it];
@@ -74,26 +85,63 @@ void KUCMSAodSkimmer::processGenParticles(){
     float py = (*Gen_py)[it];
     float pz = (*Gen_pz)[it];
 
+    const bool hasMom = momIndx >= 0 && momIndx < nGenParts;
+
     //if( status != 1 ) continue;
     if( pdgId > 40 && pdgId < 1000000 ) continue;
 
-    float mommass = ( momIndx > -1 ) ? (*Gen_mass)[momIndx] : -1;
-    uInt mompdg = ( momIndx > -1 ) ? (*Gen_pdgId)[momIndx] : 0;
-    float mompx = ( momIndx > -1 ) ? (*Gen_px)[momIndx] : -1;
-    float mompy = ( momIndx > -1 ) ? (*Gen_py)[momIndx] : -1;
-    float mompz = ( momIndx > -1 ) ? (*Gen_pz)[momIndx] : -1;
+    float mommass = hasMom ? (*Gen_mass)[momIndx] : -1;
+    uInt mompdg = hasMom ? (*Gen_pdgId)[momIndx] : 0;
+    float mompx = hasMom ? (*Gen_px)[momIndx] : -1;
+    float mompy = hasMom ? (*Gen_py)[momIndx] : -1;
+    float mompz = hasMom ? (*Gen_pz)[momIndx] : -1;
     float genmomp = hypo( mompx, mompy, mompz );
     //float beta = ( mommass > 0 ) ? genmomp/mommass : -1;
-    //float gama = ( beta >= 0 ) ? 1/std::sqrt( 1 - beta*beta ) : -1; 
+    //float gama = ( beta >= 0 ) ? 1/std::sqrt( 1 - beta*beta ) : -1;
     float gbeta = ( mommass > 0 ) ? genmomp/mommass : -1;
     //float gbeta = ( gama >= 0 && beta >= 0 ) ? gama*beta : -1;
-    float ctau = ( ( gbeta >= 0 ) && ( displacment >= 0 ) ) ? displacment/gbeta : -1;
+    float ctau = ( ( gbeta > 0 ) && ( displacment >= 0 ) ) ? displacment/gbeta : -1;
     if( mompdg == 1000023 ){ selGenPart.fillBranch( "genXMomCTau", ctau ); }
+
+    // Reconstruct each physical X2 once from a retained decay child.  The
+    // ntuplizer's normalized mother index skips same-PDG copies, so a photon,
+    // Z, or LSP with an X2 mother identifies the terminal/decaying X2 copy.
+    const bool isX2DecayChild = pdgId == 22 || pdgId == 23 || pdgId == 1000022;
+    if( hasMom && mompdg == 1000023 && isX2DecayChild &&
+    !hasValidLifetimeForMother[momIndx] ){
+      const float momenergy = (*Gen_energy)[momIndx];
+      const float mometa = (*Gen_eta)[momIndx];
+      const float momphi = (*Gen_phi)[momIndx];
+      const float mompt = (*Gen_pt)[momIndx];
+      const float momvx = (*Gen_vx)[momIndx];
+      const float momvy = (*Gen_vy)[momIndx];
+      const float momvz = (*Gen_vz)[momIndx];
+      const float mombeta = momenergy > 0.f ? genmomp/momenergy : -1.f;
+      const float momctau = ( genmomp > 0.f && mommass > 0.f ) ?
+      displacment*mommass/genmomp : -1.f;
+
+      const bool validLifetime = std::isfinite(displacment) && displacment > 0.f &&
+      std::isfinite(genmomp) && genmomp > 0.f &&
+      std::isfinite(mommass) && mommass > 0.f &&
+      std::isfinite(momenergy) && momenergy > 0.f &&
+      std::isfinite(mometa) && std::isfinite(momphi) && std::isfinite(mompt) &&
+      std::isfinite(momvx) && std::isfinite(momvy) && std::isfinite(momvz) &&
+      std::isfinite(mombeta) && mombeta > 0.f &&
+      std::isfinite(momctau) && momctau > 0.f;
+
+      if( validLifetime ){
+        validX2Lifetimes.push_back({
+          momIndx, momenergy, mometa, momphi, mommass, displacment, genmomp,
+          mompdg, mompt, momvx, momvy, momvz, mombeta, momctau
+        });
+        hasValidLifetimeForMother[momIndx] = true;
+      }//<<>>if( validLifetime )
+    }//<<>>if( hasMom && mompdg == 1000023 && isX2DecayChild && !hasValidLifetimeForMother[momIndx] )
     //if( mompdg != 0 ){
     if( false ){
       std::cout << " ctau for : " << pdgId << " mother: " << mompdg << " with mommass " << mommass;
       std::cout << " genp: " << genmomp << " gbeta: " << gbeta << " dis: " << displacment;
-      std::cout << " ctau: " << ctau << std::endl; 
+      std::cout << " ctau: " << ctau << std::endl;
     }//<<>>if( mompdg != 0 )
 
     if( ( pdgId > 1000000 ) && ( pdgId < 1000007 ) ){ nSQuark++; selGenPart.fillBranch( "genSQMass", mass ); }
@@ -103,9 +151,8 @@ void KUCMSAodSkimmer::processGenParticles(){
     if( pdgId == 1000039 ){ selGenPart.fillBranch( "genGrvtinoMass", mass ); }
 
     //if( pdgId < 7 ) continue;
-    bool hasMom( ( momIndx < nGenParts ) && ( momIndx > -1 ) );
     int gMomIndx = hasMom ? Gen_motherIdx->at(momIndx) : -1;
-    bool hasGrandMom( gMomIndx > -1 );
+    bool hasGrandMom( gMomIndx >= 0 && gMomIndx < nGenParts );
     bool lsp( ( pdgId == 1000039 ) || ( ( pdgId == 1000022 ) && ( status == 1 ) ) );
     bool hasX234( ( pdgId > 1000022 ) && ( pdgId < 1000038 ) );
     bool fromX( hasMom && ( ( Gen_pdgId->at(momIndx) == 1000022 ) || ( Gen_pdgId->at(momIndx) == 1000023 ) ) );
@@ -120,7 +167,7 @@ void KUCMSAodSkimmer::processGenParticles(){
     bool momFromSqkR( hasGrandMom && ( Gen_pdgId->at(gMomIndx) > 2000000 ) && ( Gen_pdgId->at(gMomIndx) < 2000009 ) );
     bool momFromSqk( momFromSqkL || momFromSqkR );
     bool quark( pdgId < 9 );
-    bool photon( pdgId == 22 ); 
+    bool photon( pdgId == 22 );
     bool zee( pdgId == 23 );
     bool lept( ( pdgId > 10 ) && ( pdgId < 19 ) );
     bool N0( pdgId == 1000022 );
@@ -135,7 +182,6 @@ void KUCMSAodSkimmer::processGenParticles(){
     if( zee ) nZfX++;
     if( hasX234 ) nX234++;
     if( lept && fromZ && momFromX ) nLZX++;
-    if( quark && fromSqk ) nQfSqk++;
     if( quark && fromZ && momFromX ) nQfZ++;
     if( N0 && fromSqk ) nN0fsqk++;
     if( N0 && fromSg ) nN0fsg++;
@@ -146,7 +192,6 @@ void KUCMSAodSkimmer::processGenParticles(){
     selGenPart.fillBranch( "genPartPt", pt );
     selGenPart.fillBranch( "genPartPdgId", pdgId );
     selGenPart.fillBranch( "genPartSusId", susId );
-    selGenPart.fillBranch( "genPartMomIdx", momIndx );
     selGenPart.fillBranch( "genMomCTau", ctau );
     selGenPart.fillBranch( "genCharge", charge );
     selGenPart.fillBranch( "genMass", mass );
@@ -159,6 +204,12 @@ void KUCMSAodSkimmer::processGenParticles(){
     selGenPart.fillBranch( "genPz", pz );
 
   }//<<>>for( int it = 0; it < nGenParts; it++ )
+
+  std::sort(validX2Lifetimes.begin(), validX2Lifetimes.end(),
+  []( const X2LifetimeInfo& lhs, const X2LifetimeInfo& rhs ){
+    return lhs.genIndex < rhs.genIndex;
+  });
+  const int nValidXs = static_cast<int>(validX2Lifetimes.size());
 
   //bool hasLSP( nLSPfXfSg > 0 );
   bool hasLSP( true );
@@ -178,24 +229,24 @@ void KUCMSAodSkimmer::processGenParticles(){
 
   //if( nZfX > 1 && nLZX > 0 && nX234 == 0 ){
   //if( nX234 == 0 ){
-  //if( nQfSg || nQfSqk ){ 
+  //if( nQfSg || nQfSqk ){
   if( false ){
     std::cout << "GenEventType::";
     std::cout << " nPHOfX: " << nPHOfX << " nZfX: " << nZfX;
     std::cout << " nX234: " << nX234 << " nN0fsqk: " << nN0fsqk << " nN0fsg: " << nN0fsg;
-    std::cout << " nLZX: " << nLZX  << " nQfZ: " << nQfZ; 
+    std::cout << " nLZX: " << nLZX  << " nQfZ: " << nQfZ;
     std::cout << " nQfSg: " << nQfSg << " nQfSqk: " << nQfSqk;
     std::cout << std::endl;
   }//<<>>if(
 
   bool isSTqp( has2Nfsqk && has2QfSqk && has2PfN && noX234 );
   bool isSTqqp( has2Nfsg && has4QfSg && has2PfN && noX234 );
-  bool isSTqqzll( has2Nfsg && has4QfSg && has2ZfN && hasLLfz && noX234 ); 
+  bool isSTqqzll( has2Nfsg && has4QfSg && has2ZfN && hasLLfz && noX234 );
   bool isSTqqzl( has2Nfsg && has4QfSg && has2ZfN && hasLfz && noX234 );
-  bool isSTqqz( has2Nfsg && has4QfSg && has2ZfN && hasNoLfz && noX234 );	
+  bool isSTqqz( has2Nfsg && has4QfSg && has2ZfN && hasNoLfz && noX234 );
 
   //if( nZfX > 1 && nLZX > 0 && nX234 == 0 ){
-  //if( nX234 == 0 ){ 
+  //if( nX234 == 0 ){
   //if( isSTqp || isSTqqp || isSTqqzll || isSTqqzl || isSTqqz ){
   //  std::cout << "GenSTFlag:";
   //  std::cout << " isSTqqp: " << isSTqqp << " isSTqqzll: " << isSTqqzll << " isSTqqzl: " << isSTqqzl;
@@ -206,7 +257,7 @@ void KUCMSAodSkimmer::processGenParticles(){
   bool evtIsZZ = ( nZfX == 2 ) ? true : false;
   bool evtIsZG = ( nZfX == 1 ) ? true : false;
   bool evtIsGG = ( nZfX == 0 ) ? true : false;
-	
+
   selGenPart.fillBranch( "genSTFlagQQP", isSTqqp );
   selGenPart.fillBranch( "genSTFlagQQZLL", isSTqqzll );
   selGenPart.fillBranch( "genSTFlagQQZL", isSTqqzl );
@@ -216,36 +267,27 @@ void KUCMSAodSkimmer::processGenParticles(){
 
   if( doNewSigBase ){
 
-	//selGenPart.fillBranch( "", 
-    selGenPart.fillBranch( "Xa_energy", Xa_energy );
-    selGenPart.fillBranch( "Xa_phi", Xa_phi ); // opps -> missed eta : actually did phi twice :(
-    selGenPart.fillBranch( "Xa_mass", Xa_mass );
-    selGenPart.fillBranch( "Xa_Displacment", Xa_Displacment );
-    selGenPart.fillBranch( "Xa_p", Xa_p );
-    selGenPart.fillBranch( "Xa_pdgId", Xa_pdgId );
-    selGenPart.fillBranch( "Xa_pt", Xa_pt );
-    selGenPart.fillBranch( "Xa_vx", Xa_vx );
-    selGenPart.fillBranch( "Xa_vy", Xa_vy );
-    selGenPart.fillBranch( "Xa_vz", Xa_vz );
-    selGenPart.fillBranch( "Xa_beta", Xa_beta );
-    float xagbeta = Xa_p/Xa_mass;
-    float xactau = Xa_Displacment/xagbeta;
-    selGenPart.fillBranch( "Xa_ctau", xactau );
+    const auto fillX2Lifetime = [&]( const X2LifetimeInfo& x2, const std::string& label ){
+      selGenPart.fillBranch( label + "_energy", x2.energy );
+      selGenPart.fillBranch( label + "_phi", x2.phi );
+      selGenPart.fillBranch( label + "_mass", x2.mass );
+      selGenPart.fillBranch( label + "_Displacment", x2.displacement );
+      selGenPart.fillBranch( label + "_p", x2.momentum );
+      selGenPart.fillBranch( label + "_pdgId", x2.pdgId );
+      selGenPart.fillBranch( label + "_pt", x2.pt );
+      selGenPart.fillBranch( label + "_vx", x2.vx );
+      selGenPart.fillBranch( label + "_vy", x2.vy );
+      selGenPart.fillBranch( label + "_vz", x2.vz );
+      selGenPart.fillBranch( label + "_beta", x2.beta );
+      selGenPart.fillBranch( label + "_ctau", x2.ctau );
+      geVects.set( label == "Xa" ? "xa5vec" : "xb5vec",
+      { x2.vx, x2.vy, x2.vz, x2.beta, x2.displacement, x2.eta, x2.phi } );
+    };
 
-    selGenPart.fillBranch( "Xb_energy", Xb_energy );
-    selGenPart.fillBranch( "Xb_phi", Xb_phi );
-    selGenPart.fillBranch( "Xb_mass", Xb_mass );
-    selGenPart.fillBranch( "Xb_Displacment", Xb_Displacment );
-    selGenPart.fillBranch( "Xb_p", Xb_p );
-    selGenPart.fillBranch( "Xb_pdgId", Xb_pdgId );
-    selGenPart.fillBranch( "Xb_pt", Xb_pt );
-    selGenPart.fillBranch( "Xb_vx", Xb_vx );
-    selGenPart.fillBranch( "Xb_vy", Xb_vy );
-    selGenPart.fillBranch( "Xb_vz", Xb_vz );
-    selGenPart.fillBranch( "Xb_beta", Xb_beta );
-    float xbgbeta = Xb_p/Xb_mass;
-    float xbctau = Xb_Displacment/xbgbeta;
-    selGenPart.fillBranch( "Xb_ctau", xbctau );
+    geVects.set( "xa5vec", std::vector<float>(7, -1.f) );
+    geVects.set( "xb5vec", std::vector<float>(7, -1.f) );
+    if( nValidXs > 0 ) fillX2Lifetime(validX2Lifetimes[0], "Xa");
+    if( nValidXs > 1 ) fillX2Lifetime(validX2Lifetimes[1], "Xb");
 
     //selGenPart.fillBranch( "Evt_isGG", evtIsZZ );
     //selGenPart.fillBranch( "Evt_isGZ", evtIsZG );
@@ -253,7 +295,9 @@ void KUCMSAodSkimmer::processGenParticles(){
     selGenPart.fillBranch( "Evt_isGG", Evt_isGG );
     selGenPart.fillBranch( "Evt_isGZ", Evt_isGZ );
     selGenPart.fillBranch( "Evt_isZZ", Evt_isZZ );
+    // Preserve the ntuplizer's raw X2-record count as the reconstruction flag.
     selGenPart.fillBranch( "Evt_nXs", Evt_nXs );
+    selGenPart.fillBranch( "Evt_nValidXs", nValidXs );
 
   }//<<>>if( doNewSigBase )
 
@@ -272,11 +316,10 @@ void KUCMSAodSkimmer::setGenBranches( TTree* fOutTree ){
   selGenPart.makeBranch( "genPartPt", VFLOAT );
   selGenPart.makeBranch( "genPartPdgId", VUINT );
   selGenPart.makeBranch( "genPartSusId", VINT );
-  selGenPart.makeBranch( "genPartMomIdx", VINT );
   selGenPart.makeBranch( "genXMomCTau", VFLOAT );
   selGenPart.makeBranch( "genMomCTau", VFLOAT );
   selGenPart.makeBranch( "genCharge", VINT );   //!
-  selGenPart.makeBranch( "genMass", VFLOAT );   //!   
+  selGenPart.makeBranch( "genMass", VFLOAT );   //!
   selGenPart.makeBranch( "genStatus", VINT );   //!
   selGenPart.makeBranch( "genVx", VFLOAT );   //!
   selGenPart.makeBranch( "genVy", VFLOAT );   //!
@@ -290,11 +333,11 @@ void KUCMSAodSkimmer::setGenBranches( TTree* fOutTree ){
   selGenPart.makeBranch( "genSTFlagQQZL", BOOL );   //!
   selGenPart.makeBranch( "genSTFlagQQZ", BOOL );   //!
   selGenPart.makeBranch( "genSTFlagQP", BOOL );   //!
-  selGenPart.makeBranch( "genSQMass", VFLOAT );   //! 
-  selGenPart.makeBranch( "genSGMass", VFLOAT );   //! 
-  selGenPart.makeBranch( "genLLPMass", VFLOAT );   //! 
-  selGenPart.makeBranch( "genLSPMass", VFLOAT );   //! 
-  selGenPart.makeBranch( "genGrvtinoMass", VFLOAT );   //! 
+  selGenPart.makeBranch( "genSQMass", VFLOAT );   //!
+  selGenPart.makeBranch( "genSGMass", VFLOAT );   //!
+  selGenPart.makeBranch( "genLLPMass", VFLOAT );   //!
+  selGenPart.makeBranch( "genLSPMass", VFLOAT );   //!
+  selGenPart.makeBranch( "genGrvtinoMass", VFLOAT );   //!
 
   selGenPart.makeBranch( "Xa_energy", FLOAT );
   selGenPart.makeBranch( "Xa_phi", FLOAT ); // opps -> missed eta : actually did phi twice :(
@@ -326,8 +369,9 @@ void KUCMSAodSkimmer::setGenBranches( TTree* fOutTree ){
   selGenPart.makeBranch( "Evt_isGZ", BOOL );
   selGenPart.makeBranch( "Evt_isZZ", BOOL );
   selGenPart.makeBranch( "Evt_nXs", INT );
+  selGenPart.makeBranch( "Evt_nValidXs", INT,
+  "unique terminal X2 mothers with a positive finite reconstructed lifetime" );
 
   selGenPart.attachBranches( fOutTree );
 
-}//<<>>void KUCMSAodSkimmer::setBranches( TTree& fOutTree )
-
+}//<<>>void KUCMSAodSkimmer::setGenBranches( TTree* fOutTree )

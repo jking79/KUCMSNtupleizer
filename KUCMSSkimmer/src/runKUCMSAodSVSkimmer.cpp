@@ -8,6 +8,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "KUCMSAodSVSkimmer.hh"
+#include <stdexcept>
 //#include "KUCMSAodSkimmer_sv_cc.hh"
 //#include "KUCMSAodSkimmer_cc_probe.hh"
 //#include "KUCMSAodSkimmer_rh_cc.hh"
@@ -32,6 +33,8 @@ int main ( int argc, char *argv[] ){
   int evtj = 0;
   bool useEvtGenWgt = true;
   bool noSVorPho = false; // ( must have a sig pho or a sv ) + base selection - loads photons in rjr
+  bool gJetEvents = false;
+  bool useFastSimRawAmplitudeTimeModel = true;
   bool genSigPerfect = false;
   bool hasGenInfo = false;
   string outfilename = "rjrskim_v39"; // included BHC processing and branchs, added triggerpath varibles
@@ -46,32 +49,63 @@ int main ( int argc, char *argv[] ){
   bool noSV = false;
   bool hltpaths = true;
   string branchMaskFile = "";
-  for(int i = 0; i < argc; i++){
+  string dxySigScaleMode = "off";
+  float dxySigScaleDeltaM = 0.f;
+  try {
+    for( int i = 1; i < argc; i++ ){
 
-    if(strncmp(argv[i],"--help", 6) == 0) 			{ hprint = true; }
-    if(strncmp(argv[i],"-h", 2) == 0)     			{ hprint = true; }
-    if(strncmp(argv[i],"-i", 2) == 0)     			{ i++; in_file = string(argv[i]); }
-    if(strncmp(argv[i],"--input", 7) == 0)			{ i++; in_file = string(argv[i]); }
-    if(strncmp(argv[i],"--output", 8) == 0)			{ i++; outfilename = string(argv[i]); }
-    if(strncmp(argv[i],"-o", 2) == 0)				{ i++; outfilename = string(argv[i]); }
-    if(strncmp(argv[i],"--evtFirst", 6) == 0)		{ i++; evti = std::atoi(argv[i]); }
-    if(strncmp(argv[i],"--evtLast", 6) == 0)		{ i++; evtj = std::atoi(argv[i]); }
-    if(strncmp(argv[i],"--hasGenInfo", 12) == 0)	{ hasGenInfo = true; }
-    if(strncmp(argv[i],"--genSigPerfect", 15) == 0)	{ genSigPerfect = true; }
-    if(strncmp(argv[i],"--noSVorPho", 11) == 0)		{ noSVorPho = true; }
-    if(strncmp(argv[i],"--noBHC", 7) == 0)		{ noBHC = true; }
-    if(strncmp(argv[i],"--noSV", 6) == 0)		{ noSV = true; }
-    if(strncmp(argv[i],"--dataSetKey", 12) == 0)	{ i++; key = string(argv[i]); }
-    if(strncmp(argv[i],"--xsec", 6) == 0)			{ i++; xsec = std::stof(argv[i]); }
-    if(strncmp(argv[i],"--gluinoMass", 12) == 0)	{ i++; glumass = std::stof(argv[i]); }
-    if(strncmp(argv[i],"--N2Mass", 8) == 0)			{ i++; n2mass = std::stof(argv[i]); }
-    if(strncmp(argv[i],"--timeCaliTag", 13) == 0)	{ i++; ttag = string(argv[i]); }
-    if(strncmp(argv[i],"--MCweight", 10) == 0)		{ i++; mcw = std::stof(argv[i]); }
-    if(strncmp(argv[i],"--MCtype", 8) == 0)		{ i++; mctype = std::stoi(argv[i]); }
-    if(strncmp(argv[i],"--HLTPathsOff", 11) == 0)	{ hltpaths = false; }
-    if(strncmp(argv[i],"--branchMask", 12) == 0)	{ i++; branchMaskFile = string(argv[i]); }
-    if(strncmp(argv[i],"--branch-mask", 13) == 0)	{ i++; branchMaskFile = string(argv[i]); }
-  }
+      const std::string option(argv[i]);
+      auto nextValue = [&]() -> const char* {
+        if( i + 1 >= argc ){
+          throw std::invalid_argument("missing value for " + option);
+        }//<<>>if( i + 1 >= argc )
+        return argv[++i];
+      };
+      auto parseInt = [&]( const char* value ){
+        const std::string text(value);
+        std::size_t parsed = 0;
+        const int result = std::stoi(text, &parsed);
+        if( parsed != text.size() ) throw std::invalid_argument("invalid integer for " + option + ": " + text);
+        return result;
+      };
+      auto parseFloat = [&]( const char* value ){
+        const std::string text(value);
+        std::size_t parsed = 0;
+        const float result = std::stof(text, &parsed);
+        if( parsed != text.size() ) throw std::invalid_argument("invalid number for " + option + ": " + text);
+        return result;
+      };
+
+      if( option == "--help" || option == "-h" ) hprint = true;
+      else if( option == "-i" || option == "--input" ) in_file = nextValue();
+      else if( option == "-o" || option == "--output" ) outfilename = nextValue();
+      else if( option == "--evtFirst" ) evti = parseInt(nextValue());
+      else if( option == "--evtLast" ) evtj = parseInt(nextValue());
+      else if( option == "--hasGenInfo" ) hasGenInfo = true;
+      else if( option == "--genSigPerfect" ) genSigPerfect = true;
+      else if( option == "--noSVorPho" ) noSVorPho = true;
+      else if( option == "--gJetEvents" ) gJetEvents = true;
+      else if( option == "--noFastSimRawAmplitudeTimeModel" ) useFastSimRawAmplitudeTimeModel = false;
+      else if( option == "--noBHC" ) noBHC = true;
+      else if( option == "--noSV" ) noSV = true;
+      else if( option == "--dataSetKey" ) key = nextValue();
+      else if( option == "--xsec" ) xsec = parseFloat(nextValue());
+      else if( option == "--gluinoMass" ) glumass = parseFloat(nextValue());
+      else if( option == "--N2Mass" ) n2mass = parseFloat(nextValue());
+      else if( option == "--timeCaliTag" ) ttag = nextValue();
+      else if( option == "--MCweight" ) mcw = parseFloat(nextValue());
+      else if( option == "--MCtype" ) mctype = parseInt(nextValue());
+      else if( option == "--HLTPathsOff" ) hltpaths = false;
+      else if( option == "--branchMask" || option == "--branch-mask" ) branchMaskFile = nextValue();
+      else if( option == "--dxySigScale" ) dxySigScaleMode = nextValue();
+      else if( option == "--svDxyDeltaM" ) dxySigScaleDeltaM = parseFloat(nextValue());
+      else throw std::invalid_argument("unknown option: " + option);
+    }//<<>>for( int i = 1; i < argc; i++ )
+  } catch( const std::exception& error ){
+    std::cerr << "ERROR: " << error.what() << std::endl;
+    std::cerr << "Run '" << argv[0] << " --help' for usage." << std::endl;
+    return 1;
+  }//<<>>catch( const std::exception& error )
 
   if(hprint){
     cout << "Usage: " << argv[0] << " [options]" << endl;
@@ -83,6 +117,8 @@ int main ( int argc, char *argv[] ){
     cout << "   --hasGenInfo                         sample has gen info (default = false)" << endl;
     cout << "   --genSigPerfect                      turn on gensigperfect (default = false)" << endl;
     cout << "   --noSVorPho                          selection doesn't have SV or photon (default = false)" << endl;
+    cout << "   --gJetEvents                         save only gamma+jet selected events (default = false)" << endl;
+    cout << "   --noFastSimRawAmplitudeTimeModel     disable the FastSim raw-amplitude time model (default = enabled)" << endl;
     cout << "   --noBHC                              will not run BHC objects (default = false - BHC on)" << endl;
     cout << "   --noSV                               will not run SV collection (default = false - SVs on)" << endl;
     cout << "   --HLTPathsOff                        sets whether to do certain HLT path branches (default = true - on)" << endl;
@@ -94,45 +130,55 @@ int main ( int argc, char *argv[] ){
     cout << "   --timeCaliTag                        set time calibration tag (default = r2_ul18(_mc))" << endl;
     cout << "   --MCweight                           set MC weight (default = 0)" << endl;
     cout << "   --MCtype [type]			 set MC type (default = 0)" << endl;
+    cout << "   --dxySigScale [off|nominal|up|down]  FastSim SV dxySig scale correction (default = off)" << endl;
+    cout << "   --svDxyDeltaM [GeV]                  mN2-mN1 for --dxySigScale, required unless off" << endl;
     return 0;
-  }
+  }//<<>>if(hprint)
+
+  if( in_file.empty() ){
+    std::cerr << "ERROR: no input file was specified. Use --input or -i." << std::endl;
+    return 1;
+  }//<<>>if( in_file.empty() )
 
   cout << "outfile tag " << outfilename << endl;
   outfilename = outfilename+".root";
   //const std::string listdir = "ntuple_master_lists/";
   //const std::string infilename = "KUCMS_Ntuple_Master_DataPD_Files_List.txt"; hasGenInfo = false;
 
-  int skipCnt = 0; // used to skip files ( in tchian ) for fast processing - if( nFiles%skipCnt != 0 ) continue; --  disabled in code  --  
+  int skipCnt = 0; // used to skip files ( in tchian ) for fast processing - if( nFiles%skipCnt != 0 ) continue; --  disabled in code  --
   std::string eosdir = "root://cmseos.fnal.gov//store/group/lpcsusylep/jaking/";
-    KUCMSAodSkimmer llpgana;
-    llpgana.SetEventRange(evti, evtj);
-    llpgana.SetGenInfoFlag( hasGenInfo );
-    llpgana.SetNoSVorPhoFlag( noSVorPho );
-    llpgana.SetUseEvtGenWgtFlag( useEvtGenWgt );
-    llpgana.SetGenSigPerfectFlag( genSigPerfect );
-    llpgana.SetDoBHC( !noBHC ); //if noBHC == true -> do not run BHC
-    llpgana.SetDoSV( !noSV ); //if noSV == true -> do not run SVs
-    //from master list
-    llpgana.SetDataSetKey(key);
-    llpgana.SetCrossSection(xsec);
-    llpgana.SetGluinoMass(glumass);
-    llpgana.SetN2Mass(n2mass);
-    llpgana.SetMCType(mctype);
-    llpgana.SetTimeCalibrationTag(ttag);
-    llpgana.SetMCWeight(mcw);
-    llpgana.SetBranchMaskFile(branchMaskFile);
-    bool sigbase = false;
-    if(in_file.find("_v33_") != string::npos && in_file.find("SMS") != string::npos)
-      sigbase = true;
-    llpgana.setNewSigBase(sigbase);
-    llpgana.setHTLPathsBase(hltpaths);
-    //llpgana.setNewSigBase(true);
-    //this method takes in 1 list at a time
-    eosdir = eosdir+"KUCMSNtuple/";
-    if(in_file.find("://") == string::npos)
-      in_file = eosdir+in_file;
-    llpgana.kucmsAodSkimmer( in_file, outfilename);
-    return 1;
+  KUCMSAodSkimmer llpgana;
+  llpgana.SetEventRange(evti, evtj);
+  llpgana.SetGenInfoFlag( hasGenInfo );
+  llpgana.SetNoSVorPhoFlag( noSVorPho );
+  llpgana.SetGJetEvents( gJetEvents );
+  llpgana.SetUseFastSimRawAmplitudeTimeModel( useFastSimRawAmplitudeTimeModel );
+  llpgana.SetUseEvtGenWgtFlag( useEvtGenWgt );
+  llpgana.SetGenSigPerfectFlag( genSigPerfect );
+  llpgana.SetDoBHC( !noBHC ); //if noBHC == true -> do not run BHC
+  llpgana.SetDoSV( !noSV ); //if noSV == true -> do not run SVs
+  //from master list
+  llpgana.SetDataSetKey(key);
+  llpgana.SetCrossSection(xsec);
+  llpgana.SetGluinoMass(glumass);
+  llpgana.SetN2Mass(n2mass);
+  llpgana.SetMCType(mctype);
+  llpgana.SetTimeCalibrationTag(ttag);
+  llpgana.SetMCWeight(mcw);
+  llpgana.SetBranchMaskFile(branchMaskFile);
+  llpgana.SetDxySigScale(dxySigScaleMode, dxySigScaleDeltaM);
+  bool sigbase = false;
+  if(in_file.find("_v33_") != string::npos && in_file.find("SMS") != string::npos)
+  sigbase = true;
+  llpgana.setNewSigBase(sigbase);
+  llpgana.setHTLPathsBase(hltpaths);
+  //llpgana.setNewSigBase(true);
+  //this method takes in 1 list at a time
+  eosdir = eosdir+"KUCMSNtuple/";
+  if(in_file.find("://") == string::npos)
+  in_file = eosdir+in_file;
+  llpgana.kucmsAodSkimmer( in_file, outfilename);
+  return 0;
 
 
 }//<<>>int main ( int argc, char *argv[] )
